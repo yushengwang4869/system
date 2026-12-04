@@ -1,0 +1,5 @@
+# 忽略截图目录
+.screenshots/
+
+# 忽略参考代码目录
+reference_files/code/
