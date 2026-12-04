@@ -195,11 +195,14 @@ D:\codetest\system\
 │   ├── tsconfig.json
 │   ├── vite.config.ts
 │   └── Dockerfile
-└── deploy\
+└── docker\
     ├── docker-compose.yml
     ├── .env.example
-    ├── nginx\nginx.conf
-    └── mysql\init\01-schema.sql
+    ├── README.md
+    ├── mysql\
+    │   ├── conf.d\my.cnf
+    │   └── init\01-init.sql
+    └── rabbitmq\enabled_plugins
 ```
 
 目录规则：
@@ -577,7 +580,7 @@ cd ai-service && ruff check . && black --check .
 
 ### 9.4 集成测试
 
-- 使用本地 Docker MySQL 8.4（`docker compose -f deploy/docker-compose.test.yml up -d mysql`）。
+- 使用本地 Docker MySQL 8.4（`docker compose -f docker/docker-compose.yml up -d mysql`）。
 - 不使用 H2 替代 MySQL，避免 SQL 方言差异。
 - 测试数据通过 Flyway/SQL 脚本初始化；每个测试事务回滚。
 - 生产服务器不跑测试。
@@ -616,7 +619,7 @@ cd ai-service && ruff check . && black --check .
 
 ```bash
 # 基础设施
-cd deploy && docker compose up -d mysql redis rabbitmq qdrant minio
+cd docker && docker compose up -d mysql redis rabbitmq qdrant minio
 
 # 后端
 cd backend && mvn spring-boot:run
@@ -635,7 +638,7 @@ cd frontend && npm run dev
 cd frontend && npm ci && npm run build
 
 # 一键部署
-cd deploy && docker compose up -d --build
+cd docker && docker compose up -d --build
 ```
 
 ### 11.3 环境变量
@@ -657,7 +660,7 @@ cd deploy && docker compose up -d --build
 
 规则：
 
-- 本地 `.env`；生产使用服务器环境变量或 `deploy/.env`，文件权限 600。
+- 本地 `.env`；生产使用服务器环境变量或 `docker/.env`，文件权限 600。
 - `.env.example` 只放占位符，不放真实密钥。
 - 密钥每季度轮换；泄露立即失效并重建。
 

@@ -109,7 +109,7 @@ cd ai-service && pytest -q
 cd frontend && npm run lint && npm run test:unit
 
 # 部署配置
-cd deploy && docker compose config
+cd docker && docker compose config
 ```
 
 并在任务中记录：
@@ -358,7 +358,7 @@ cd deploy && docker compose config
 - 后端：`backend/`
 - AI：`ai-service/`
 - 前端：`frontend/`
-- 部署：`deploy/`
+- 部署：`docker/`
 
 ### 13.2 关键命令
 
@@ -366,7 +366,7 @@ cd deploy && docker compose config
 cd backend && mvn spring-boot:run
 cd ai-service && uvicorn app.main:app --reload --port 8000
 cd frontend && npm run dev
-cd deploy && docker compose up -d
+cd docker && docker compose up -d
 ```
 
 ### 13.3 关键约束

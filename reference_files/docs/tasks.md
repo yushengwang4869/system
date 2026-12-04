@@ -46,6 +46,7 @@
 | T05 | 文档自检 | 文档 | 围栏、Mermaid、表格列数检查 | 自检通过 |
 | T06 | 生成并定稿规范文档 | 文档 | `spec.md`、`tech.md`、`schema.md`、`agent.md`，整理本看板 | 5 份文档齐全、交叉引用一致 |
 | T07 | 建立 Git 提交审核与文档维护规则 | 流程 | 更新 `agent.md` / `tech.md`：README、.gitignore、提交前审核、功能一提交 | 规则已落地，提交待用户审核 |
+| T08 | 生成本地 Docker 基础设施 | 基础设施 | `docker/docker-compose.yml`、`.env.example`、MySQL 配置/初始化、RabbitMQ 插件说明、`README.md` | `docker compose config` 通过；待用户拉镜像启动验证 |
 
 ---
 
@@ -55,8 +56,8 @@
 
 | ID | 任务 | 模块 | 优先级 | 依赖 | 验收标准 |
 | --- | --- | --- | --- | --- | --- |
-| T10 | 初始化工程骨架与 Docker Compose | 基础设施 | P0 | T06 | `backend/ai-service/frontend/deploy` 四目录可构建；`docker compose config` 通过；8 个容器可启动；后端 `/actuator/health` 返回 UP；前端 dev server 可打开 |
-| T11 | 数据库初始化与种子数据 | 数据库 | P0 | T10 | `deploy/mysql/init/01-schema.sql` 可一次执行；`SHOW TABLES` 为 30 张；4 个角色、管理员、3 个分类、折扣策略存在；重复执行不报错 |
+| T10 | 初始化工程骨架与 Docker Compose | 基础设施 | P0 | T06 | `backend/ai-service/frontend/docker` 四目录可构建；`docker compose config` 通过；8 个容器可启动；后端 `/actuator/health` 返回 UP；前端 dev server 可打开 |
+| T11 | 数据库初始化与种子数据 | 数据库 | P0 | T10 | `docker/mysql/init/01-schema.sql` 可一次执行；`SHOW TABLES` 为 30 张；4 个角色、管理员、3 个分类、折扣策略存在；重复执行不报错 |
 | T12 | 统一响应、异常、日志与配置 | 后端 | P0 | T11 | 成功返回 `{code:1,msg,data,traceId}`；400/401/403/404/409/500 均有统一结构；响应含 traceId；不返回堆栈 |
 | T13 | 认证：验证码、JWT、登出黑名单 | 后端 | P0 | T12 | 验证码 60 秒过期且一次性；登录成功返回 Token；错误密码/禁用账号被拒；登出后旧 Token 立即失效 |
 | T14 | RBAC、菜单与操作日志 | 后端 | P0 | T13 | 四种角色菜单/按钮正确；越权返回 403；操作日志记录模块、动作、IP、耗时；日志可按条件查询 |
@@ -135,11 +136,11 @@
 
 | 状态 | 数量 |
 | --- | --- |
-| 已完成 | 7 |
+| 已完成 | 8 |
 | 进行中 | 0 |
 | 待修复 | 0 |
 | 待开始 | 43 |
-| **合计** | **50** |
+| **合计** | **51** |
 
 ---
 
@@ -149,3 +150,4 @@
 | --- | --- | --- |
 | v1.0 | 2026-12-04 | 保留 T01–T05 历史；新增 T06 文档定稿；按阶段拆分为 43 个可验收任务 |
 | v1.1 | 2026-12-04 | 新增 T07：Git 提交审核、README 与 .gitignore 维护规则 |
+| v1.2 | 2026-12-04 | 新增 T08：本地 Docker 基础设施；目录统一为 `docker/` |
