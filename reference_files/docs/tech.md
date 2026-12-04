@@ -107,15 +107,17 @@
 
 ```text
 D:\codetest\system\
-├── doc\                              # 项目规范（本目录）
-│   ├── spec.md
-│   ├── tech.md
-│   ├── schema.md
-│   ├── tasks.md
-│   └── agent.md
-├── reference_files\                  # 只读参考资料，禁止修改
-│   ├── code\
-│   └── docs\
+├── reference_files\                  # 参考资料与项目规范
+│   ├── code\                         # 原项目源码，只读，禁止修改
+│   └── docs\                         # 项目规范（本目录）
+│       ├── spec.md
+│       ├── tech.md
+│       ├── schema.md
+│       ├── tasks.md
+│       ├── agent.md
+│       └── 开发文档.md
+├── README.md                         # 项目说明，随功能持续维护
+├── .gitignore                        # 忽略规则，修改前需用户审核
 ├── backend\                          # Java 业务服务
 │   ├── pom.xml
 │   └── src\
@@ -595,11 +597,15 @@ cd ai-service && ruff check . && black --check .
 
 ### 10.2 Git
 
-- 主分支：`main`，保持可运行。
-- 功能分支：`feat/<module>-<short>`；修复分支：`fix/<short>`；文档：`docs/<short>`。
+- 主分支：`main`；功能分支：`feat/<module>-<short>`；修复：`fix/<short>`；文档：`docs/<short>`。
 - 提交信息：`type(scope): subject`，例如 `feat(quotation): 支持版本对比`。
 - `type`：`feat`、`fix`、`docs`、`refactor`、`test`、`chore`。
-- 禁止提交 `.env`、密钥、`node_modules`、`target`、日志、临时文件。
+- 每完成一个可验收功能，提交一次；不把无关改动混入同一提交。
+- 提交前必须让用户审核：展示 `git status`、`git diff --stat`、拟提交文件与提交信息，得到明确同意后才执行 `git add/commit/push`。
+- 修改 `.gitignore` 前，必须单独列出拟新增/删除的忽略项及原因，得到用户审核同意后才能修改。
+- 禁止提交 `.env`、密钥、`node_modules`、`target`、`dist`、日志、临时文件、`reference_files/code/`。
+- 禁止强推（`--force`）和未经确认直接推送 `main`。
+- `README.md` 与 `.gitignore` 是受维护文件：README 随项目能力更新，`.gitignore` 按上述审核流程更新。
 - 合并前必须：lint 通过、测试通过、自测核心路径、更新 `tasks.md`。
 
 ---

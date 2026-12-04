@@ -39,6 +39,8 @@
 | `tech.md` | 技术栈、版本、目录、命名、组件/状态/接口/错误/测试规范 |
 | `tasks.md` | 任务拆分、状态、依赖、验收标准 |
 | `agent.md` | 协作流程与禁止项 |
+| `README.md` | 项目入口说明，随功能更新 |
+| `.gitignore` | 忽略规则，修改前必须用户审核 |
 | `reference_files/docs/开发文档.md` | 只读背景参考，冲突时以上述文档为准 |
 
 ### 3.2 冲突处理
@@ -57,19 +59,20 @@
 
 按顺序完成：
 
-1. 阅读 `doc/spec.md` 中与任务相关的页面/流程。
-2. 阅读 `doc/schema.md` 中相关表与接口。
-3. 阅读 `doc/tech.md` 中相关目录、命名、组件/状态/测试规范。
-4. 阅读 `doc/tasks.md`，找到目标任务与依赖。
+1. 阅读 `reference_files/docs/spec.md` 中与任务相关的页面/流程。
+2. 阅读 `reference_files/docs/schema.md` 中相关表与接口。
+3. 阅读 `reference_files/docs/tech.md` 中相关目录、命名、组件/状态/测试规范。
+4. 阅读 `reference_files/docs/tasks.md`，找到目标任务与依赖。
 5. 阅读将要修改的代码及其上下游（Controller → Service → Mapper / 页面 → api → store）。
-6. 确认任务状态；若不是"待开始"或"待修复"，先询问。
+6. 阅读 `README.md` 与 `.gitignore`，确认项目入口、启动方式与当前忽略规则。
+7. 确认任务状态；若不是"待开始"或"待修复"，先询问。
 
 禁止：
 
 - 不读文档直接写代码；
 - 凭记忆猜表名/接口名；
 - 先写代码再补设计；
-- 修改 `reference_files/` 下任何文件。
+- 修改 `reference_files/code/` 下任何文件；`reference_files/docs/` 是项目规范，可按流程维护。
 
 ---
 
@@ -122,8 +125,11 @@ cd deploy && docker compose config
 2. 若产生新缺陷，新增"待修复"任务，不隐藏。
 3. 若接口/表有变化，同步 `schema.md`。
 4. 若技术约定有变化，同步 `tech.md` 并说明原因。
-5. 提交代码：`type(scope): subject`。
-6. 向用户汇报：改了什么、怎么验证、还有什么风险。
+5. 若新增能力、启动方式、环境变量或目录变化，更新 `README.md`。
+6. 整理 `git status`、`git diff --stat` 与拟用提交信息，向用户申请审核。
+7. 未得到明确同意前，不执行 `git add`、`git commit`、`git push`。
+8. 审核通过后提交；推送前再次确认，禁止强推。
+9. 向用户汇报：改了什么、怎么验证、提交状态、还有什么风险。
 
 ---
 
@@ -215,7 +221,7 @@ cd deploy && docker compose config
 
 ## 8. 明确禁止
 
-1. 修改 `reference_files/` 下任何文件。
+1. 修改 `reference_files/code/` 下任何文件；`reference_files/docs/` 为规范文档，可按流程维护。
 2. 擅自替换技术栈或引入同类库（Redux、Vuex、JPA、Tailwind、Milvus、ES、MongoDB、Spring Cloud 等）。
 3. 擅自新增表、字段、接口、枚举值。
 4. 在本机/服务器跑本地大模型或本地 Embedding。
@@ -227,6 +233,9 @@ cd deploy && docker compose config
 10. 未运行测试就宣称完成。
 11. 生成未在 `schema.md` 中定义的接口或表。
 12. 把已定稿文档静默改写；变更必须先提出并确认。
+13. 未经用户审核修改 `.gitignore`。
+14. 未经用户审核执行 `git add`、`git commit`、`git push` 或提交到 GitHub。
+15. 把多个不相关功能混在同一个提交。
 
 ---
 
@@ -244,6 +253,8 @@ cd deploy && docker compose config
 - [ ] 手工验证核心路径通过。
 - [ ] `tasks.md` 已更新，记录验证命令与结果。
 - [ ] 文档变更已同步（如有）。
+- [ ] `README.md` 已按需更新。
+- [ ] 提交内容已展示给用户并获批准（如需提交）。
 - [ ] 没有新增未确认的依赖/表/接口。
 
 ---
@@ -268,8 +279,22 @@ cd deploy && docker compose config
 2. 手工验证核心路径
 3. 更新 tasks.md
 4. 同步 schema.md / tech.md（如有变更）
-5. 汇报：改动、验证、风险
+5. 按需更新 README.md
+6. 展示 git status / git diff --stat 与提交信息，申请审核
+7. 审核通过后提交；推送前再次确认
+8. 汇报：改动、验证、提交状态、风险
 ```
+
+### 10.3 Git、README 与 .gitignore 规则
+
+1. 功能完成 = 代码 + 测试 + `tasks.md` + 按需更新 `README.md` + 审核后的提交。
+2. 一个功能一个提交；不把多个不相关功能混在同一个提交。
+3. 提交前必须展示 `git status`、`git diff --stat`、拟提交文件与提交信息，等待用户明确同意。
+4. 未获同意，不得执行 `git add`、`git commit`、`git push`。
+5. 修改 `.gitignore` 前，先列出拟新增/删除的忽略项及原因，单独申请审核。
+6. 推送前再次确认；禁止强推，禁止未经确认直接推送 `main`。
+7. `README.md` 至少维护：项目简介、技术栈、目录结构、本地启动、环境变量、部署方式、演示账号、文档入口。
+8. `.gitignore` 至少覆盖：`.env`、`node_modules/`、`target/`、`dist/`、`logs/`、IDE 文件、`.screenshots/`、`reference_files/code/`；新增项必须审核。
 
 ---
 
@@ -286,6 +311,8 @@ cd deploy && docker compose config
 - <页面步骤> → <结果>
 风险/待确认：
 - <如有>
+提交：
+- 待审核 / 已提交 <hash> / 已推送
 ```
 
 要求：
@@ -294,6 +321,7 @@ cd deploy && docker compose config
 - 引用文件时给可点击路径（`file:///...`）。
 - 不堆砌过程日志。
 - 不隐瞒失败与未覆盖项。
+- 未获用户审核前，提交状态写"待审核"。
 
 ---
 
@@ -325,8 +353,8 @@ cd deploy && docker compose config
 
 ### 13.1 关键目录
 
-- 规范：`doc/`
-- 只读参考：`reference_files/`
+- 规范：`reference_files/docs/`
+- 只读参考：`reference_files/code/`
 - 后端：`backend/`
 - AI：`ai-service/`
 - 前端：`frontend/`
@@ -353,4 +381,4 @@ cd deploy && docker compose up -d
 
 ## 14. 一句话总结
 
-**先读文档，再动代码；不确定就问；改完就测；测完更新任务；不私自加技术、不加表、不加接口。**
+**先读文档，再动代码；不确定就问；改完就测；测完更新任务与 README；提交前先审核；不私自加技术、不加表、不加接口。**
