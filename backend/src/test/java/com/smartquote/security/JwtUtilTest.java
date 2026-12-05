@@ -4,6 +4,8 @@ import io.jsonwebtoken.JwtException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -28,6 +30,16 @@ class JwtUtilTest {
         assertThat(payload.userId()).isEqualTo(2L);
         assertThat(payload.username()).isEqualTo("sales01");
         assertThat(payload.role()).isEqualTo("SALES");
+        assertThat(payload.jti()).isNotBlank();
+        assertThat(payload.expiresAt()).isAfter(Instant.now());
+    }
+
+    @Test
+    void shouldGenerateUniqueJtiPerToken() {
+        String first = jwtUtil.generate(1L, "admin", "ADMIN");
+        String second = jwtUtil.generate(1L, "admin", "ADMIN");
+
+        assertThat(jwtUtil.parse(first).jti()).isNotEqualTo(jwtUtil.parse(second).jti());
     }
 
     @Test

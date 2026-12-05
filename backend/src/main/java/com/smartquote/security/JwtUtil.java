@@ -11,9 +11,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.UUID;
 
 /**
- * JWT 生成与解析。
+ * JWT 生成与解析，每个 Token 带唯一 jti，用于登出黑名单。
  */
 @Component
 @RequiredArgsConstructor
@@ -25,6 +26,7 @@ public class JwtUtil {
         Instant now = Instant.now();
         Instant expiresAt = now.plus(properties.getExpireHours(), ChronoUnit.HOURS);
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(String.valueOf(userId))
                 .claim("username", username)
                 .claim("role", role)
@@ -43,7 +45,9 @@ public class JwtUtil {
         return new JwtPayload(
                 Long.valueOf(claims.getSubject()),
                 claims.get("username", String.class),
-                claims.get("role", String.class));
+                claims.get("role", String.class),
+                claims.getId(),
+                claims.getExpiration().toInstant());
     }
 
     private SecretKey secretKey() {
@@ -53,6 +57,6 @@ public class JwtUtil {
     /**
      * 解析后的登录用户信息。
      */
-    public record JwtPayload(Long userId, String username, String role) {
+    public record JwtPayload(Long userId, String username, String role, String jti, Instant expiresAt) {
     }
 }

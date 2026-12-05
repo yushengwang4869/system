@@ -1,11 +1,13 @@
 package com.smartquote.security;
 
+import com.smartquote.common.constant.CacheKeyConstants;
 import com.smartquote.common.exception.BizException;
 import com.smartquote.common.exception.ErrorCode;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
@@ -22,6 +24,7 @@ public class AuthInterceptor implements HandlerInterceptor {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtUtil jwtUtil;
+    private final StringRedisTemplate stringRedisTemplate;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
@@ -33,7 +36,12 @@ public class AuthInterceptor implements HandlerInterceptor {
             throw new BizException(ErrorCode.UNAUTHORIZED);
         }
         try {
-            UserContext.set(jwtUtil.parse(authorization.substring(BEARER_PREFIX.length())));
+            JwtUtil.JwtPayload payload = jwtUtil.parse(authorization.substring(BEARER_PREFIX.length()));
+            if (payload.jti() != null && Boolean.TRUE.equals(stringRedisTemplate
+                    .hasKey(CacheKeyConstants.AUTH_TOKEN_BLACKLIST + payload.jti()))) {
+                throw new BizException(ErrorCode.UNAUTHORIZED);
+            }
+            UserContext.set(payload);
             return true;
         } catch (JwtException | IllegalArgumentException ex) {
             throw new BizException(ErrorCode.UNAUTHORIZED);
