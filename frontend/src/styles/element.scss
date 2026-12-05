@@ -1,0 +1,12 @@
+:root {
+  --el-color-primary: var(--sq-color-primary);
+  --el-color-success: var(--sq-color-success);
+  --el-color-warning: var(--sq-color-warning);
+  --el-color-danger: var(--sq-color-danger);
+  --el-border-radius-base: var(--sq-radius-sm);
+  --el-font-family: var(--sq-font-family);
+}
+
+.el-button {
+  font-weight: 500;
+}

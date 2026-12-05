@@ -47,6 +47,7 @@
 | T06 | 生成并定稿规范文档 | 文档 | `spec.md`、`tech.md`、`schema.md`、`agent.md`，整理本看板 | 5 份文档齐全、交叉引用一致 |
 | T07 | 建立 Git 提交审核与文档维护规则 | 流程 | 更新 `agent.md` / `tech.md`：README、.gitignore、提交前审核、功能一提交 | 规则已落地，提交待用户审核 |
 | T08 | 生成本地 Docker 基础设施 | 基础设施 | `docker/docker-compose.yml`、`.env.example`、MySQL 配置/初始化、RabbitMQ 插件说明、`README.md` | `docker compose config` 通过；待用户拉镜像启动验证 |
+| T09 | 生成前后端骨架 | 基础设施 | `backend` Java 骨架、`ai-service` Python 骨架、`frontend` Vue 骨架，含配置、路由、布局、全局样式与环境变量示例 | `mvn test` 2/2、后端 `/api/v1/health` 返回 UP；`pytest` 1/1、AI `/health` 返回 UP、ruff/black 通过；前端依赖安装受 npm registry 超时阻塞，构建与单测待用户安装后执行 |
 
 ---
 
@@ -136,11 +137,11 @@
 
 | 状态 | 数量 |
 | --- | --- |
-| 已完成 | 8 |
+| 已完成 | 9 |
 | 进行中 | 0 |
 | 待修复 | 0 |
 | 待开始 | 43 |
-| **合计** | **51** |
+| **合计** | **52** |
 
 ---
 
@@ -151,3 +152,4 @@
 | v1.0 | 2026-12-04 | 保留 T01–T05 历史；新增 T06 文档定稿；按阶段拆分为 43 个可验收任务 |
 | v1.1 | 2026-12-04 | 新增 T07：Git 提交审核、README 与 .gitignore 维护规则 |
 | v1.2 | 2026-12-04 | 新增 T08：本地 Docker 基础设施；目录统一为 `docker/` |
+| v1.3 | 2026-12-04 | 新增 T09：生成前后端骨架；统计更新为 9/43/52 |

@@ -1,0 +1,11 @@
+# 生产环境覆盖项：敏感配置统一由环境变量注入，关闭在线接口文档
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: warn
+    com.smartquote: info
