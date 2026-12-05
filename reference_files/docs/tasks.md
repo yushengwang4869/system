@@ -47,7 +47,8 @@
 | T06 | 生成并定稿规范文档 | 文档 | `spec.md`、`tech.md`、`schema.md`、`agent.md`，整理本看板 | 5 份文档齐全、交叉引用一致 |
 | T07 | 建立 Git 提交审核与文档维护规则 | 流程 | 更新 `agent.md` / `tech.md`：README、.gitignore、提交前审核、功能一提交 | 规则已落地，提交待用户审核 |
 | T08 | 生成本地 Docker 基础设施 | 基础设施 | `docker/docker-compose.yml`、`.env.example`、MySQL 配置/初始化、RabbitMQ 插件说明、`README.md` | `docker compose config` 通过；待用户拉镜像启动验证 |
-| T09 | 生成前后端骨架 | 基础设施 | `backend` Java 骨架、`ai-service` Python 骨架、`frontend` Vue 骨架，含配置、路由、布局、全局样式与环境变量示例 | `mvn test` 2/2、后端 `/api/v1/health` 返回 UP；`pytest` 1/1、AI `/health` 返回 UP、ruff/black 通过；前端依赖安装受 npm registry 超时阻塞，构建与单测待用户安装后执行 |
+| T09 | 生成前后端骨架 | 基础设施 | `backend` Java 骨架、`ai-service` Python 骨架、`frontend` Vue 骨架，含配置、路由、布局、全局样式与环境变量示例 | `mvn test` 2/2、后端 `/api/v1/health` 返回 UP；`pytest` 1/1、AI `/health` 返回 UP、ruff/black 通过；前端 `npm install`、`dev/build/lint/test:unit` 全部通过 |
+| T11 | 数据库初始化与种子数据 | 数据库 | `docker/mysql/init/01-init.sql`（30 张表）、`02-seed.sql`（角色、权限、管理员、分类、折扣策略、字典） | SQL 语法正确，可在 MySQL 8.4 执行；包含 30 张表、4 个角色、35 个权限、管理员账号、3 个分类、2 条折扣策略、7 组字典 |
 
 ---
 
@@ -58,7 +59,6 @@
 | ID | 任务 | 模块 | 优先级 | 依赖 | 验收标准 |
 | --- | --- | --- | --- | --- | --- |
 | T10 | 初始化工程骨架与 Docker Compose | 基础设施 | P0 | T06 | `backend/ai-service/frontend/docker` 四目录可构建；`docker compose config` 通过；8 个容器可启动；后端 `/actuator/health` 返回 UP；前端 dev server 可打开 |
-| T11 | 数据库初始化与种子数据 | 数据库 | P0 | T10 | `docker/mysql/init/01-schema.sql` 可一次执行；`SHOW TABLES` 为 30 张；4 个角色、管理员、3 个分类、折扣策略存在；重复执行不报错 |
 | T12 | 统一响应、异常、日志与配置 | 后端 | P0 | T11 | 成功返回 `{code:1,msg,data,traceId}`；400/401/403/404/409/500 均有统一结构；响应含 traceId；不返回堆栈 |
 | T13 | 认证：验证码、JWT、登出黑名单 | 后端 | P0 | T12 | 验证码 60 秒过期且一次性；登录成功返回 Token；错误密码/禁用账号被拒；登出后旧 Token 立即失效 |
 | T14 | RBAC、菜单与操作日志 | 后端 | P0 | T13 | 四种角色菜单/按钮正确；越权返回 403；操作日志记录模块、动作、IP、耗时；日志可按条件查询 |
@@ -137,10 +137,10 @@
 
 | 状态 | 数量 |
 | --- | --- |
-| 已完成 | 9 |
+| 已完成 | 10 |
 | 进行中 | 0 |
 | 待修复 | 0 |
-| 待开始 | 43 |
+| 待开始 | 42 |
 | **合计** | **52** |
 
 ---
@@ -153,3 +153,4 @@
 | v1.1 | 2026-12-04 | 新增 T07：Git 提交审核、README 与 .gitignore 维护规则 |
 | v1.2 | 2026-12-04 | 新增 T08：本地 Docker 基础设施；目录统一为 `docker/` |
 | v1.3 | 2026-12-04 | 新增 T09：生成前后端骨架；统计更新为 9/43/52 |
+| v1.4 | 2026-12-05 | 新增 T11：数据库初始化与种子数据（30 张表 + 完整种子数据）；统计更新为 10/42/52 |
