@@ -1,7 +1,9 @@
 package com.smartquote.config;
 
 import com.smartquote.common.constant.TraceConstants;
+import com.smartquote.common.log.OperLogInterceptor;
 import com.smartquote.security.AuthInterceptor;
+import com.smartquote.security.PermissionInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
@@ -12,13 +14,15 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import java.util.Arrays;
 
 /**
- * Web 层配置：跨域与登录拦截。
+ * Web 层配置：跨域、登录拦截、操作日志与权限校验。
  */
 @Configuration
 @RequiredArgsConstructor
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;
+    private final OperLogInterceptor operLogInterceptor;
+    private final PermissionInterceptor permissionInterceptor;
 
     @Value("${smartquote.cors.allowed-origins:http://localhost:5173}")
     private String allowedOrigins;
@@ -26,6 +30,12 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(authInterceptor)
+                .addPathPatterns("/api/v1/**")
+                .excludePathPatterns("/api/v1/health", "/api/v1/auth/captcha", "/api/v1/auth/login");
+        registry.addInterceptor(operLogInterceptor)
+                .addPathPatterns("/api/v1/**")
+                .excludePathPatterns("/api/v1/health", "/api/v1/auth/captcha", "/api/v1/auth/login");
+        registry.addInterceptor(permissionInterceptor)
                 .addPathPatterns("/api/v1/**")
                 .excludePathPatterns("/api/v1/health", "/api/v1/auth/captcha", "/api/v1/auth/login");
     }
