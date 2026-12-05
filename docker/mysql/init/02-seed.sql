@@ -20,12 +20,12 @@ INSERT IGNORE INTO `sys_role` (`code`, `name`, `description`, `status`) VALUES
 
 -- ============================================================
 -- 2. 初始账号（仅两个）
--- admin / Admin@123456   管理员，全部权限
--- demo  / Demo@123456    展示账号，只读
+-- admin / admin@wys_4869  管理员，全部权限
+-- demo  / Demo@123456     展示账号，只读
 -- 密码为 BCrypt 哈希，上线前请修改为强密码
 -- ============================================================
 INSERT IGNORE INTO `sys_user` (`username`, `password`, `name`, `phone`, `role_code`, `status`) VALUES
-('admin', '$2b$10$aYaSQ6QnMQEUy5sq/xlkletsQS2i33XlBLYbMRDLgzaHkXOmgu5QO', '系统管理员', '13800000000', 'ADMIN', 1),
+('admin', '$2b$10$osjB07ob0wlDchvQWz7xB.AUrvbpu6tjxU8sUstUgj.OzAgx6U6Nu', '系统管理员', '13800000000', 'ADMIN', 1),
 ('demo',  '$2b$10$3LYNraun3u8JDRi23PL3E.ogTToiIuWfrI2lw5J.jgOnKmkPIWwRe', '演示账号',   '13800000001', 'VIEWER', 1);
 
 -- ============================================================
