@@ -114,6 +114,7 @@ MySQL 初始化脚本只在数据卷第一次创建时执行。需要重新初�
 
 ## 8. 说明
 
+- MinIO 官方镜像 `minio/minio` 已从 Docker Hub 与 Quay 全部下架（2026 起匿名拉取返回 401），本项目改用 Chainguard 从官方源码构建的免费镜像 `cgr.dev/chainguard/minio:latest`，环境变量与启动命令与原官方镜像一致。
 - `docker-compose.yml` 中的密码都有开发默认值，方便直接启动；正式部署必须通过环境变量覆盖。
 - `.env` 含密码，不要提交。当前根目录 `.gitignore` 尚未忽略 `.env`；需要新增忽略项时先申请审核。
 - 业务库表结构不在本目录初始化，按 `reference_files/docs/tasks.md` 的 T11 任务补充。

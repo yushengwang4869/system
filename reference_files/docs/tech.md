@@ -64,7 +64,7 @@
 | 缓存 | Redis | 7.4-alpine | 缓存 |
 | 消息 | RabbitMQ | 3.13-management-alpine | 延迟/事件 |
 | 向量库 | Qdrant | 1.12.x | 混合检索 |
-| 对象存储 | MinIO | 固定 tag | 文件 |
+| 对象存储 | MinIO | cgr.dev/chainguard/minio:latest | 文件；官方 `minio/minio` 已从 Docker Hub/Quay 下架，改用 Chainguard 源码构建镜像 |
 | 操作系统 | Ubuntu | 22.04 LTS | 2C4G 服务器 |
 
 版本规则：
