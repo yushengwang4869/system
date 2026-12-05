@@ -64,6 +64,25 @@ npm run dev
 
 访问 `http://localhost:5173`。
 
+## 初始账号
+
+数据库初始化脚本位于 `docker/mysql/init/`，MySQL 容器首次启动时按文件名顺序自动执行：
+
+- `01-init.sql`：创建数据库与 30 张业务表
+- `02-seed.sql`：角色、权限、初始账号、分类、折扣策略、字典
+- `03-demo-data.sql`：商品、客户、报价、订单等演示数据
+
+| 账号 | 密码 | 角色 | 说明 |
+| --- | --- | --- | --- |
+| `admin` | `Admin@123456` | ADMIN | 管理员，拥有全部权限，用于数据维护 |
+| `demo` | `Demo@123456` | VIEWER | 展示账号，仅可查看；AI 智能选型可用并限流 |
+
+> 以上为本地开发初始密码，部署到公网前务必修改。脚本使用 `INSERT IGNORE`，可重复执行。
+>
+> 手工执行脚本时请使用 UTF-8 客户端（如 DBeaver、Navicat，或在 Git Bash / WSL 中通过 `docker exec -i ... mysql` 导入）。避免在 PowerShell 中用 `Get-Content | docker exec` 管道导入，否则中文可能变成乱码。
+>
+> MySQL 官方镜像仅在数据卷首次初始化时自动执行 `docker-entrypoint-initdb.d`；容器已初始化过时，修改脚本后需手动重新导入。
+
 ## 环境变量
 
 - `backend/.env`：数据库、Redis、RabbitMQ、MinIO、JWT、跨域等，参考 `backend/.env.example`。

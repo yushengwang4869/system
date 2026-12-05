@@ -48,7 +48,7 @@
 | T07 | 建立 Git 提交审核与文档维护规则 | 流程 | 更新 `agent.md` / `tech.md`：README、.gitignore、提交前审核、功能一提交 | 规则已落地，提交待用户审核 |
 | T08 | 生成本地 Docker 基础设施 | 基础设施 | `docker/docker-compose.yml`、`.env.example`、MySQL 配置/初始化、RabbitMQ 插件说明、`README.md` | `docker compose config` 通过；待用户拉镜像启动验证 |
 | T09 | 生成前后端骨架 | 基础设施 | `backend` Java 骨架、`ai-service` Python 骨架、`frontend` Vue 骨架，含配置、路由、布局、全局样式与环境变量示例 | `mvn test` 2/2、后端 `/api/v1/health` 返回 UP；`pytest` 1/1、AI `/health` 返回 UP、ruff/black 通过；前端 `npm install`、`dev/build/lint/test:unit` 全部通过 |
-| T11 | 数据库初始化与种子数据 | 数据库 | `docker/mysql/init/01-init.sql`（30 张表）、`02-seed.sql`（角色、权限、管理员、分类、折扣策略、字典） | SQL 语法正确，可在 MySQL 8.4 执行；包含 30 张表、4 个角色、35 个权限、管理员账号、3 个分类、2 条折扣策略、7 组字典 |
+| T11 | 数据库初始化与种子数据 | 数据库 | `01-init.sql`（30 张表）、`02-seed.sql`（5 个角色、35 个权限、admin/demo 两个账号、分类、折扣策略、字典）、`03-demo-data.sql`（商品/客户/报价/订单等演示数据） | SQL 语法正确，可在 MySQL 8.4 执行；包含 30 张表、5 个角色、2 个账号（ADMIN/VIEWER）、39 个权限、3 个根分类、2 条折扣策略、7 组字典及完整演示数据；脚本幂等可重复执行；已在本机 MySQL 8.4 容器连续执行两次验证，表数与数据量保持一致 |
 
 ---
 
@@ -154,3 +154,4 @@
 | v1.2 | 2026-12-04 | 新增 T08：本地 Docker 基础设施；目录统一为 `docker/` |
 | v1.3 | 2026-12-04 | 新增 T09：生成前后端骨架；统计更新为 9/43/52 |
 | v1.4 | 2026-12-05 | 新增 T11：数据库初始化与种子数据（30 张表 + 完整种子数据）；统计更新为 10/42/52 |
+| v1.5 | 2026-12-05 | T11 补充：新增 `VIEWER` 只读角色与 `demo` 展示账号；新增 `03-demo-data.sql` 演示数据；所有种子脚本改为幂等 |

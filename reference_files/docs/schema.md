@@ -34,7 +34,7 @@
 
 | 枚举组 | 值 | 说明 |
 | --- | --- | --- |
-| 角色 `role` | `CUSTOMER` / `SALES` / `MANAGER` / `ADMIN` | 客户/销售/主管/管理员 |
+| 角色 `role` | `CUSTOMER` / `SALES` / `MANAGER` / `ADMIN` / `VIEWER` | 客户/销售/主管/管理员/只读访客 |
 | 用户状态 | `0` 禁用 / `1` 启用 | `sys_user.status` |
 | 商品状态 | `0` 下架 / `1` 上架 | `product.status` |
 | 报价状态 | `DRAFT` / `PENDING` / `APPROVED` / `REJECTED` / `TIMEOUT` / `CONVERTED` / `EXPIRED` | 见状态机 |
@@ -1109,12 +1109,16 @@ erDiagram
 
 ### 11.1 种子数据
 
-1. 四个角色：`CUSTOMER`、`SALES`、`MANAGER`、`ADMIN`。
+1. 五个角色：`CUSTOMER`、`SALES`、`MANAGER`、`ADMIN`、`VIEWER`。
 2. 权限码：按模块初始化，至少覆盖 `quotation:*`、`approval:*`、`product:*`、`customer:*`、`order:*`、`dashboard:*`、`system:*`、`ai:*`。
-3. 管理员账号：`admin` / 初始密码首次登录强制修改。
-4. 商品分类：软件系统、智能考训设备、配套服务。
-5. 折扣策略：`SALES` 自主 0.950、二级 0.800；`MANAGER` 自主 0.850、二级 0.700。
-6. 字典：商品单位、客户等级、商机阶段、跟进类型。
+3. 初始账号仅两个：
+   - `admin`（`ADMIN`）：全部权限，用于数据维护；
+   - `demo`（`VIEWER`）：只读展示账号，仅分配查看类权限码（`*:view`、`dashboard:personal`、`ai:chat`、`ai:conversation`、`system:dict`），所有写接口返回 403。
+4. `VIEWER` 的只读约束由后端权限校验强制执行，前端隐藏按钮仅作交互提示。`ai:chat` 允许使用但需按 IP 限流，仅允许写入 AI 会话相关表。
+5. 同一账号支持多端并发登录：JWT 无状态，登出黑名单按 `jti` 失效，禁止按用户踢下线；登录限流按 IP 统计。
+6. 商品分类：软件系统、智能考训设备、配套服务。
+7. 折扣策略：`SALES` 自主 0.950、二级 0.800；`MANAGER` 自主 0.850、二级 0.700。
+8. 字典：商品单位、客户等级、商机阶段、跟进类型。
 
 ### 11.2 原项目迁移
 
@@ -1138,3 +1142,4 @@ erDiagram
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |
 | v1.0 | 2026-12-04 | 首版定稿候选：30 张表、枚举、关系、事务、87 个接口、DTO、错误码、迁移方案 |
+| v1.1 | 2026-12-05 | 新增 `VIEWER` 只读角色；初始账号收敛为 `admin` 与 `demo`；补充只读约束、并发登录与限流说明 |
