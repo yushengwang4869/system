@@ -83,3 +83,5 @@ logging:
   level:
     root: info
     com.smartquote: info
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [traceId=%X{traceId:-}] %logger{36} - %msg%n"

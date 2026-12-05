@@ -1,5 +1,6 @@
 package com.smartquote.common.result;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.smartquote.common.constant.TraceConstants;
 import com.smartquote.common.exception.ErrorCode;
 import lombok.Getter;
@@ -11,6 +12,7 @@ import org.slf4j.MDC;
  * @param <T> 业务数据类型
  */
 @Getter
+@JsonInclude(JsonInclude.Include.ALWAYS)
 public class Result<T> {
 
     private final int code;
