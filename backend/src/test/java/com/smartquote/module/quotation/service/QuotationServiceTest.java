@@ -16,10 +16,13 @@ import com.smartquote.module.quotation.dto.QuotationItemSaveReq;
 import com.smartquote.module.quotation.dto.QuotationSaveReq;
 import com.smartquote.module.quotation.entity.Quotation;
 import com.smartquote.module.quotation.entity.QuotationItem;
+import com.smartquote.module.quotation.entity.QuotationVersion;
 import com.smartquote.module.quotation.mapper.QuotationItemMapper;
 import com.smartquote.module.quotation.mapper.QuotationMapper;
 import com.smartquote.module.quotation.vo.QuotationDetailVO;
 import com.smartquote.module.quotation.vo.QuotationListItemVO;
+import com.smartquote.module.quotation.vo.VersionDiffVO;
+import com.smartquote.module.quotation.vo.VersionVO;
 import com.smartquote.module.system.entity.SysUser;
 import com.smartquote.module.system.mapper.SysUserMapper;
 import com.smartquote.security.JwtUtil;
@@ -45,7 +48,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -75,6 +80,9 @@ class QuotationServiceTest {
     @Mock
     private SysUserMapper sysUserMapper;
 
+    @Mock
+    private QuotationVersionService versionService;
+
     private QuotationService quotationService;
     private final List<QuotationItem> insertedItems = new ArrayList<>();
     private final AtomicReference<Quotation> insertedQuotation = new AtomicReference<>();
@@ -86,7 +94,8 @@ class QuotationServiceTest {
                     QuotationItem.class);
         }
         quotationService = new QuotationService(quotationMapper, quotationItemMapper, customerMapper,
-                opportunityMapper, productMapper, productService, sysUserMapper, new QuotationPricingService());
+                opportunityMapper, productMapper, productService, sysUserMapper, new QuotationPricingService(),
+                versionService);
         insertedItems.clear();
         insertedQuotation.set(null);
     }
@@ -297,6 +306,106 @@ class QuotationServiceTest {
 
         assertThat(result.getRecords()).isEmpty();
         verify(quotationMapper).selectPageVO(any(Page.class), eq(5L), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldCreateManualVersion() {
+        loginAs(5L, "SALES");
+        when(quotationMapper.selectById(100L)).thenReturn(quotation("DRAFT"));
+        when(quotationItemMapper.selectList(any())).thenReturn(List.of(item()));
+        when(customerMapper.selectById(9L)).thenReturn(customer());
+        VersionVO vo = new VersionVO();
+        vo.setVersionNo(2);
+        vo.setVersionType("MANUAL");
+        when(versionService.snapshot(any(), anyList(), any(), eq("MANUAL"), eq("调整数量"))).thenReturn(vo);
+
+        VersionVO result = quotationService.createVersion(100L, "调整数量");
+
+        assertThat(result.getVersionNo()).isEqualTo(2);
+        verify(versionService).snapshot(any(), anyList(), any(), eq("MANUAL"), eq("调整数量"));
+    }
+
+    @Test
+    void shouldRejectCompareWithoutVersionNo() {
+        loginAs(5L, "SALES");
+        when(quotationMapper.selectById(100L)).thenReturn(quotation("DRAFT"));
+
+        assertThatThrownBy(() -> quotationService.compareVersions(100L, null, 2))
+                .isInstanceOfSatisfying(BizException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.PARAM_INVALID));
+        verify(versionService, never()).compare(any(), any());
+    }
+
+    @Test
+    void shouldCompareVersions() {
+        loginAs(5L, "SALES");
+        when(quotationMapper.selectById(100L)).thenReturn(quotation("DRAFT"));
+        QuotationVersion from = new QuotationVersion();
+        QuotationVersion to = new QuotationVersion();
+        when(versionService.requireVersion(100L, 2)).thenReturn(from);
+        when(versionService.requireVersion(100L, 3)).thenReturn(to);
+        VersionDiffVO diff = new VersionDiffVO();
+        diff.setFrom(2);
+        diff.setTo(3);
+        when(versionService.compare(from, to)).thenReturn(diff);
+
+        VersionDiffVO result = quotationService.compareVersions(100L, 2, 3);
+
+        assertThat(result.getFrom()).isEqualTo(2);
+        assertThat(result.getTo()).isEqualTo(3);
+    }
+
+    @Test
+    void shouldRollbackIntoNewDraftFromSnapshot() {
+        loginAs(5L, "SALES");
+        Quotation source = quotation("APPROVED");
+        when(quotationMapper.selectById(anyLong())).thenAnswer(invocation -> {
+            Long id = invocation.getArgument(0);
+            return id.equals(102L) ? insertedQuotation.get() : source;
+        });
+        QuotationVersion version = new QuotationVersion();
+        version.setVersionNo(2);
+        when(versionService.requireVersion(100L, 2)).thenReturn(version);
+        QuotationItem snapshotItem = item();
+        snapshotItem.setId(null);
+        when(versionService.parseRollback(version)).thenReturn(new QuotationVersionService.RollbackContent(
+                "历史方案", 9L, new BigDecimal("0.950"), new BigDecimal("0.130"),
+                new BigDecimal("475.00"), new BigDecimal("536.75"), LocalDate.of(2026, 12, 31),
+                List.of(snapshotItem)));
+        when(quotationMapper.selectMaxQuoteNo(any())).thenReturn(null);
+        when(quotationMapper.insert(any(Quotation.class))).thenAnswer(invocation -> {
+            Quotation quotation = invocation.getArgument(0);
+            quotation.setId(102L);
+            insertedQuotation.set(quotation);
+            return 1;
+        });
+        when(quotationItemMapper.insert(any(QuotationItem.class))).thenAnswer(invocation -> {
+            QuotationItem inserted = invocation.getArgument(0);
+            inserted.setId(301L);
+            insertedItems.add(inserted);
+            return 1;
+        });
+        when(quotationItemMapper.selectList(any())).thenAnswer(invocation -> insertedItems);
+        when(sysUserMapper.selectById(5L)).thenReturn(user());
+        when(customerMapper.selectById(9L)).thenReturn(customer());
+        when(versionService.snapshot(any(), anyList(), any(), eq("MANUAL"), anyString()))
+                .thenReturn(new VersionVO());
+
+        QuotationDetailVO detail = quotationService.rollback(100L, 2);
+
+        assertThat(detail.getId()).isEqualTo(102L);
+        assertThat(detail.getStatus()).isEqualTo("DRAFT");
+        assertThat(detail.getTitle()).isEqualTo("历史方案");
+        assertThat(detail.getTotalAmount()).isEqualByComparingTo("475.00");
+        assertThat(detail.getFinalAmount()).isEqualByComparingTo("536.75");
+        assertThat(detail.getItems()).singleElement().satisfies(rollbackItem ->
+                assertThat(rollbackItem.getSubtotal()).isEqualByComparingTo("500.00"));
+        ArgumentCaptor<Quotation> captor = ArgumentCaptor.forClass(Quotation.class);
+        verify(quotationMapper).insert(captor.capture());
+        assertThat(captor.getValue().getCurrentVersion()).isEqualTo(0);
+        assertThat(captor.getValue().getOwnerId()).isEqualTo(5L);
+        verify(versionService).snapshot(any(), anyList(), any(), eq("MANUAL"),
+                eq("回滚自 Q202612060001 v2"));
     }
 
     private void stubPersistence() {

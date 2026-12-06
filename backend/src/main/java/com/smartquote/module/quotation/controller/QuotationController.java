@@ -5,10 +5,13 @@ import com.smartquote.common.result.PageResult;
 import com.smartquote.common.result.Result;
 import com.smartquote.module.quotation.dto.QuotationItemSaveReq;
 import com.smartquote.module.quotation.dto.QuotationSaveReq;
+import com.smartquote.module.quotation.dto.VersionCreateReq;
 import com.smartquote.module.quotation.service.QuotationService;
 import com.smartquote.module.quotation.vo.QuotationDetailVO;
 import com.smartquote.module.quotation.vo.QuotationItemVO;
 import com.smartquote.module.quotation.vo.QuotationListItemVO;
+import com.smartquote.module.quotation.vo.VersionDiffVO;
+import com.smartquote.module.quotation.vo.VersionVO;
 import com.smartquote.security.RequirePermission;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * 报价单与明细接口。
@@ -105,5 +109,32 @@ public class QuotationController {
     public Result<Void> deleteItem(@PathVariable Long id, @PathVariable Long itemId) {
         quotationService.deleteItem(id, itemId);
         return Result.ok();
+    }
+
+    @PostMapping("/{id}/versions")
+    @RequirePermission("quotation:update")
+    @OperLog(module = "报价管理", action = "生成报价版本")
+    public Result<VersionVO> createVersion(@PathVariable Long id,
+                                           @Valid @RequestBody(required = false) VersionCreateReq request) {
+        return Result.ok(quotationService.createVersion(id, request == null ? null : request.getChangeSummary()));
+    }
+
+    @GetMapping("/{id}/versions")
+    public Result<List<VersionVO>> listVersions(@PathVariable Long id) {
+        return Result.ok(quotationService.listVersions(id));
+    }
+
+    @GetMapping("/{id}/versions/compare")
+    public Result<VersionDiffVO> compareVersions(@PathVariable Long id,
+                                                 @RequestParam Integer from,
+                                                 @RequestParam Integer to) {
+        return Result.ok(quotationService.compareVersions(id, from, to));
+    }
+
+    @PostMapping("/{id}/versions/{no}/rollback")
+    @RequirePermission("quotation:create")
+    @OperLog(module = "报价管理", action = "回滚报价版本")
+    public Result<QuotationDetailVO> rollback(@PathVariable Long id, @PathVariable Integer no) {
+        return Result.ok(quotationService.rollback(id, no));
     }
 }

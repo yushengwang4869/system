@@ -6,6 +6,8 @@ import com.smartquote.common.result.PageResult;
 import com.smartquote.module.quotation.service.QuotationService;
 import com.smartquote.module.quotation.vo.QuotationDetailVO;
 import com.smartquote.module.quotation.vo.QuotationListItemVO;
+import com.smartquote.module.quotation.vo.VersionDiffVO;
+import com.smartquote.module.quotation.vo.VersionVO;
 import com.smartquote.module.system.mapper.SysOperationLogMapper;
 import com.smartquote.module.system.mapper.SysPermissionMapper;
 import com.smartquote.security.JwtUtil;
@@ -138,5 +140,40 @@ class QuotationControllerTest {
                 .andExpect(jsonPath("$.data.qty").value("数量必须大于 0"))
                 .andExpect(jsonPath("$.data.discountRate").value("行折扣不能低于 0.700"));
         verify(quotationService, never()).addItem(any(), any());
+    }
+
+    @Test
+    void shouldManageVersionsWithPermissions() throws Exception {
+        VersionVO version = new VersionVO();
+        version.setVersionNo(2);
+        when(quotationService.createVersion(eq(100L), eq("调整数量"))).thenReturn(version);
+        when(quotationService.listVersions(100L)).thenReturn(List.of(version));
+        when(quotationService.compareVersions(100L, 2, 3)).thenReturn(new VersionDiffVO());
+
+        mockMvc.perform(post("/api/v1/quotations/100/versions").header(HttpHeaders.AUTHORIZATION, salesAuthorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"changeSummary\":\"调整数量\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.versionNo").value(2));
+        mockMvc.perform(get("/api/v1/quotations/100/versions").header(HttpHeaders.AUTHORIZATION, viewerAuthorization))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].versionNo").value(2));
+        mockMvc.perform(get("/api/v1/quotations/100/versions/compare?from=2&to=3")
+                        .header(HttpHeaders.AUTHORIZATION, salesAuthorization))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/quotations/100/versions").header(HttpHeaders.AUTHORIZATION, viewerAuthorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value(40301));
+        mockMvc.perform(post("/api/v1/quotations/100/versions/2/rollback")
+                        .header(HttpHeaders.AUTHORIZATION, viewerAuthorization))
+                .andExpect(status().isForbidden());
+        verify(quotationService, never()).rollback(any(), any());
+    }
+
+    @Test
+    void shouldRejectVersionCompareWithoutParams() throws Exception {
+        mockMvc.perform(get("/api/v1/quotations/100/versions/compare")
+                        .header(HttpHeaders.AUTHORIZATION, salesAuthorization))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40001));
+        verify(quotationService, never()).compareVersions(any(), any(), any());
     }
 }

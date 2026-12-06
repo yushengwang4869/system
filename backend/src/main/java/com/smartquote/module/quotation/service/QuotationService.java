@@ -16,11 +16,14 @@ import com.smartquote.module.quotation.dto.QuotationItemSaveReq;
 import com.smartquote.module.quotation.dto.QuotationSaveReq;
 import com.smartquote.module.quotation.entity.Quotation;
 import com.smartquote.module.quotation.entity.QuotationItem;
+import com.smartquote.module.quotation.entity.QuotationVersion;
 import com.smartquote.module.quotation.mapper.QuotationItemMapper;
 import com.smartquote.module.quotation.mapper.QuotationMapper;
 import com.smartquote.module.quotation.vo.QuotationDetailVO;
 import com.smartquote.module.quotation.vo.QuotationItemVO;
 import com.smartquote.module.quotation.vo.QuotationListItemVO;
+import com.smartquote.module.quotation.vo.VersionDiffVO;
+import com.smartquote.module.quotation.vo.VersionVO;
 import com.smartquote.module.system.entity.SysUser;
 import com.smartquote.module.system.mapper.SysUserMapper;
 import com.smartquote.security.UserContext;
@@ -59,6 +62,7 @@ public class QuotationService {
     private final ProductService productService;
     private final SysUserMapper sysUserMapper;
     private final QuotationPricingService pricingService;
+    private final QuotationVersionService versionService;
 
     public PageResult<QuotationListItemVO> page(String status, Long customerId, String keyword,
                                                 LocalDate start, LocalDate end, long page, long size) {
@@ -210,6 +214,57 @@ public class QuotationService {
         requireItem(quotationId, itemId);
         quotationItemMapper.deleteById(itemId);
         recalculate(quotation, listItems(quotationId));
+    }
+
+    @Transactional
+    public VersionVO createVersion(Long id, String changeSummary) {
+        Quotation quotation = requireAccessible(id);
+        Customer customer = customerMapper.selectById(quotation.getCustomerId());
+        return versionService.snapshot(quotation, listItems(id), customer, "MANUAL", changeSummary);
+    }
+
+    public List<VersionVO> listVersions(Long id) {
+        requireAccessible(id);
+        return versionService.list(id);
+    }
+
+    public VersionDiffVO compareVersions(Long id, Integer from, Integer to) {
+        requireAccessible(id);
+        if (from == null || to == null) {
+            throw new BizException(ErrorCode.PARAM_INVALID, "对比版本号不能为空");
+        }
+        return versionService.compare(versionService.requireVersion(id, from),
+                versionService.requireVersion(id, to));
+    }
+
+    /**
+     * 回滚：以旧版本快照为基础新建草稿（价格取快照），并生成新草稿的首个版本。
+     */
+    @Transactional
+    public QuotationDetailVO rollback(Long id, Integer versionNo) {
+        Quotation source = requireAccessible(id);
+        QuotationVersion version = versionService.requireVersion(id, versionNo);
+        QuotationVersionService.RollbackContent content = versionService.parseRollback(version);
+
+        Quotation draft = new Quotation();
+        draft.setTitle(content.title());
+        draft.setCustomerId(content.customerId());
+        draft.setStatus("DRAFT");
+        draft.setDiscountRate(content.discountRate());
+        draft.setTaxRate(content.taxRate());
+        draft.setTotalAmount(content.totalAmount());
+        draft.setFinalAmount(content.finalAmount());
+        draft.setValidUntil(content.validUntil());
+        draft.setCurrentVersion(0);
+        draft.setOwnerId(currentUserId());
+        insertQuotation(draft);
+
+        List<QuotationItem> items = content.items();
+        saveItems(draft.getId(), items);
+        Customer customer = customerMapper.selectById(draft.getCustomerId());
+        versionService.snapshot(draft, items, customer, "MANUAL",
+                "回滚自 " + source.getQuoteNo() + " v" + versionNo);
+        return detail(draft.getId());
     }
 
     private void recalculate(Quotation quotation, List<QuotationItem> items) {
