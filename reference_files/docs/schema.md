@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.0（定稿候选） |
+| 文档版本 | v1.2 |
 | 编写日期 | 2026-12-04 |
 | 文档定位 | 数据库结构与接口的唯一依据 |
 | 关联文档 | `spec.md`（产品行为）、`tech.md`（技术规范）、`tasks.md`（任务）、`agent.md`（协作规则） |
@@ -966,7 +966,7 @@ erDiagram
 | MVP | GET | `/roles` | — | `RoleVO[]`（含权限码） | 40301 |
 | MVP | GET | `/logs` | `module,userId,start,end,page,size` | `Page<LogVO>` | 40301 |
 
-### 9.2 商品与文件（13）
+### 9.2 商品与文件（14）
 
 | 阶段 | 方法 | 路径 | 入参 | 出参 | 主要错误 |
 | --- | --- | --- | --- | --- | --- |
@@ -979,10 +979,13 @@ erDiagram
 | MVP | GET | `/products/{id}/price-history` | — | `PriceHistoryVO[]` | 40401 |
 | MVP | POST | `/products` | `ProductSaveReq` | `id` | 40901 |
 | MVP | PUT | `/products/{id}` | `ProductSaveReq` | `null` | 40401/40901 |
+| MVP | DELETE | `/products/{id}` | — | `null` | 40401 |
 | MVP | PUT | `/products/{id}/status` | `{status}` | `null` | 40401 |
 | MVP | POST | `/products/import` | `file`（xlsx/xls） | `ImportResultVO` | 41301/41501 |
 | MVP | GET | `/products/export-template` | — | xlsx 文件 | 50001 |
 | MVP | POST | `/files/upload` | `file,bizType` | `FileVO` | 41301/41501 |
+
+`DELETE /products/{id}` 使用 `product:delete` 权限并执行逻辑删除；历史报价仍通过既有快照查看，不受商品删除或下架影响。新报价通过 `GET /products?status=1` 获取可选商品，仅返回上架商品。
 
 ### 9.3 客户与商机（10）
 
@@ -1079,7 +1082,7 @@ erDiagram
 | P2 | PUT | `/bad-cases/{id}` | `{status,resolution}` | `null` | 40401 |
 | P2 | POST | `/eval/run` | `{caseIds?}` | `EvalRunVO` | 50001 |
 
-**合计：11 + 13 + 10 + 21 + 10 + 4 + 6 + 12 = 87 个接口。**
+**合计：11 + 14 + 10 + 21 + 10 + 4 + 6 + 12 = 88 个接口。**
 
 > 与 `reference_files/docs/开发文档.md` 的 65 个估算相比，本文件补齐了商机 CRUD、商品文件上传、多方案对比、折扣策略、通知全部已读、知识库管理、bad case 与评测等管理接口。以后者为准。
 
@@ -1143,3 +1146,4 @@ erDiagram
 | --- | --- | --- |
 | v1.0 | 2026-12-04 | 首版定稿候选：30 张表、枚举、关系、事务、87 个接口、DTO、错误码、迁移方案 |
 | v1.1 | 2026-12-05 | 新增 `VIEWER` 只读角色；初始账号收敛为 `admin` 与 `demo`；补充只读约束、并发登录与限流说明 |
+| v1.2 | 2026-12-06 | T20 评审确认新增 `DELETE /products/{id}` 商品逻辑删除接口；明确新报价使用 `status=1` 筛选上架商品；接口总数调整为 88 |
