@@ -43,6 +43,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '方案对比', permission: 'quotation:view' }
       },
       {
+        path: 'quotations/new',
+        name: 'QuotationCreate',
+        component: () => import('@/views/quotation/edit/index.vue'),
+        meta: { title: '新建报价', permission: 'quotation:create' }
+      },
+      {
         path: 'quotations/:id',
         name: 'QuotationEdit',
         component: () => import('@/views/quotation/edit/index.vue'),
