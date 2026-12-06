@@ -6,6 +6,7 @@ import com.smartquote.common.result.Result;
 import com.smartquote.module.product.dto.ProductSaveReq;
 import com.smartquote.module.product.dto.ProductStatusReq;
 import com.smartquote.module.product.service.ProductService;
+import com.smartquote.module.product.vo.PriceHistoryVO;
 import com.smartquote.module.product.vo.ProductDetailVO;
 import com.smartquote.module.product.vo.ProductVO;
 import com.smartquote.security.RequirePermission;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * 商品管理接口。
@@ -48,6 +50,11 @@ public class ProductController {
     @GetMapping("/{id}")
     public Result<ProductDetailVO> detail(@PathVariable Long id) {
         return Result.ok(productService.detail(id));
+    }
+
+    @GetMapping("/{id}/price-history")
+    public Result<List<PriceHistoryVO>> priceHistory(@PathVariable Long id) {
+        return Result.ok(productService.priceHistory(id));
     }
 
     @PostMapping

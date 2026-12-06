@@ -138,6 +138,17 @@ class ProductControllerTest {
     }
 
     @Test
+    void shouldAllowViewerToReadPriceHistory() throws Exception {
+        when(productService.priceHistory(1001L)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/products/1001/price-history")
+                        .header(HttpHeaders.AUTHORIZATION, viewerAuthorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(1))
+                .andExpect(jsonPath("$.data").isArray());
+    }
+
+    @Test
     void shouldAllowAdminWritesAndRecordOperationLogs() throws Exception {
         when(categoryService.create(any())).thenReturn(12L);
         when(productService.create(any())).thenReturn(88L);

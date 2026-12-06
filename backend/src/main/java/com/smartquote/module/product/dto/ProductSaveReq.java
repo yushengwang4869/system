@@ -1,5 +1,6 @@
 package com.smartquote.module.product.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
@@ -11,6 +12,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -62,4 +64,10 @@ public class ProductSaveReq {
     @Min(value = 0, message = "状态只能是 0 或 1")
     @Max(value = 1, message = "状态只能是 0 或 1")
     private Integer status;
+
+    /**
+     * 阶梯价列表；null 表示不修改现有阶梯价，空列表表示清空。
+     */
+    @Valid
+    private List<PriceTierReq> priceTiers;
 }
