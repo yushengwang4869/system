@@ -5,11 +5,14 @@ import com.smartquote.common.result.PageResult;
 import com.smartquote.common.result.Result;
 import com.smartquote.module.product.dto.ProductSaveReq;
 import com.smartquote.module.product.dto.ProductStatusReq;
+import com.smartquote.module.product.service.ProductImportService;
 import com.smartquote.module.product.service.ProductService;
+import com.smartquote.module.product.vo.ImportResultVO;
 import com.smartquote.module.product.vo.PriceHistoryVO;
 import com.smartquote.module.product.vo.ProductDetailVO;
 import com.smartquote.module.product.vo.ProductVO;
 import com.smartquote.security.RequirePermission;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -35,6 +39,7 @@ import java.util.List;
 public class ProductController {
 
     private final ProductService productService;
+    private final ProductImportService productImportService;
 
     @GetMapping
     public Result<PageResult<ProductVO>> page(@RequestParam(required = false) String keyword,
@@ -86,5 +91,18 @@ public class ProductController {
     public Result<Void> updateStatus(@PathVariable Long id, @Valid @RequestBody ProductStatusReq request) {
         productService.updateStatus(id, request.getStatus());
         return Result.ok();
+    }
+
+    @PostMapping("/import")
+    @RequirePermission("product:import")
+    @OperLog(module = "商品管理", action = "导入商品")
+    public Result<ImportResultVO> importProducts(@RequestParam("file") MultipartFile file) {
+        return Result.ok(productImportService.importProducts(file));
+    }
+
+    @GetMapping("/export-template")
+    @RequirePermission("product:export")
+    public void exportTemplate(HttpServletResponse response) {
+        productImportService.writeTemplate(response);
     }
 }
