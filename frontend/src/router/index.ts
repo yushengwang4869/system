@@ -10,4 +10,16 @@ const router = createRouter({
 
 setupGuards(router)
 
+let handlingRouteError = false
+router.onError((error) => {
+  console.error('路由加载失败', error)
+  if (handlingRouteError || router.currentRoute.value.name === 'ServerError') {
+    return
+  }
+  handlingRouteError = true
+  void router.replace({ name: 'ServerError' }).finally(() => {
+    handlingRouteError = false
+  })
+})
+
 export default router
