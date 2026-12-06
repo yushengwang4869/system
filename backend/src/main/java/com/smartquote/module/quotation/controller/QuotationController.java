@@ -6,6 +6,7 @@ import com.smartquote.common.result.Result;
 import com.smartquote.module.quotation.dto.QuotationItemSaveReq;
 import com.smartquote.module.quotation.dto.QuotationSaveReq;
 import com.smartquote.module.quotation.dto.VersionCreateReq;
+import com.smartquote.module.quotation.service.QuotationExportService;
 import com.smartquote.module.quotation.service.QuotationService;
 import com.smartquote.module.quotation.vo.QuotationCompareVO;
 import com.smartquote.module.quotation.vo.QuotationDetailVO;
@@ -17,6 +18,7 @@ import com.smartquote.security.RequirePermission;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,6 +42,7 @@ import java.util.List;
 public class QuotationController {
 
     private final QuotationService quotationService;
+    private final QuotationExportService quotationExportService;
 
     @GetMapping
     public Result<PageResult<QuotationListItemVO>> page(
@@ -142,5 +145,12 @@ public class QuotationController {
     @OperLog(module = "报价管理", action = "回滚报价版本")
     public Result<QuotationDetailVO> rollback(@PathVariable Long id, @PathVariable Integer no) {
         return Result.ok(quotationService.rollback(id, no));
+    }
+
+    @GetMapping("/{id}/export")
+    @RequirePermission("quotation:export")
+    @OperLog(module = "报价管理", action = "导出报价")
+    public ResponseEntity<byte[]> export(@PathVariable Long id, @RequestParam String format) {
+        return quotationExportService.respond(quotationService.detail(id), format);
     }
 }

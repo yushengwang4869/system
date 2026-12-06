@@ -23,8 +23,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
 import java.util.List;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -35,6 +37,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -79,7 +82,8 @@ class QuotationControllerTest {
         when(permissionMapper.selectCodesByRole(anyString())).thenAnswer(invocation -> {
             String role = invocation.getArgument(0);
             return switch (role) {
-                case "SALES" -> List.of("quotation:view", "quotation:create", "quotation:update", "quotation:delete");
+                case "SALES" -> List.of("quotation:view", "quotation:create", "quotation:update", "quotation:delete",
+                        "quotation:export");
                 case "VIEWER" -> List.of("quotation:view");
                 default -> List.of();
             };
@@ -189,6 +193,38 @@ class QuotationControllerTest {
         when(quotationService.compareQuotations(any()))
                 .thenThrow(new BizException(ErrorCode.PARAM_INVALID, "仅支持同一客户的报价对比"));
         mockMvc.perform(get("/api/v1/quotations/compare?ids=100,101")
+                        .header(HttpHeaders.AUTHORIZATION, salesAuthorization))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40001));
+    }
+
+    @Test
+    void shouldExportQuotationWithPermission() throws Exception {
+        QuotationDetailVO detail = new QuotationDetailVO();
+        detail.setId(100L);
+        detail.setQuoteNo("Q202612060001");
+        detail.setTitle("某支队体能考核方案");
+        detail.setCustomerName("某支队");
+        detail.setDiscountRate(BigDecimal.ONE);
+        detail.setTaxRate(BigDecimal.ZERO);
+        detail.setTotalAmount(BigDecimal.ZERO);
+        detail.setFinalAmount(BigDecimal.ZERO);
+        detail.setItems(List.of());
+        when(quotationService.detail(100L)).thenReturn(detail);
+
+        mockMvc.perform(get("/api/v1/quotations/100/export?format=pdf")
+                        .header(HttpHeaders.AUTHORIZATION, salesAuthorization))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "application/pdf"))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                        containsString("filename*=UTF-8''")));
+        mockMvc.perform(get("/api/v1/quotations/100/export?format=excel")
+                        .header(HttpHeaders.AUTHORIZATION, salesAuthorization))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/quotations/100/export?format=pdf")
+                        .header(HttpHeaders.AUTHORIZATION, viewerAuthorization))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/quotations/100/export?format=txt")
                         .header(HttpHeaders.AUTHORIZATION, salesAuthorization))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40001));
