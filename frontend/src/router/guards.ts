@@ -1,9 +1,10 @@
 import type { Router } from 'vue-router'
 
 import { useAuthStore } from '@/stores/auth'
+import { usePermissionStore } from '@/stores/permission'
 
 export function setupGuards(router: Router): void {
-  router.beforeEach((to) => {
+  router.beforeEach(async (to) => {
     const appTitle = import.meta.env.VITE_APP_TITLE
     document.title = to.meta.title ? `${to.meta.title} - ${appTitle}` : appTitle
 
@@ -20,9 +21,18 @@ export function setupGuards(router: Router): void {
       return { path: '/login', query: { redirect: to.fullPath } }
     }
 
-    // 刷新后用户信息尚未恢复时先放行，具体数据权限由后端校验
-    const currentUser = authStore.user
-    if (to.meta.roles?.length && currentUser && !to.meta.roles.includes(currentUser.roleCode)) {
+    // 刷新后 Token 仍在，但用户信息与权限码需要重新拉取
+    if (!authStore.user) {
+      try {
+        await authStore.fetchMe()
+      } catch {
+        authStore.reset()
+        return { path: '/login', query: { redirect: to.fullPath } }
+      }
+    }
+
+    const permissionStore = usePermissionStore()
+    if (to.meta.permission && !permissionStore.hasPermission(to.meta.permission)) {
       return { path: '/403' }
     }
 

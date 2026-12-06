@@ -28,61 +28,61 @@ export const routes: RouteRecordRaw[] = [
         path: 'select',
         name: 'Select',
         component: () => import('@/views/select/index.vue'),
-        meta: { title: '智能选型' }
+        meta: { title: '智能选型', permission: 'ai:chat' }
       },
       {
         path: 'quotations',
         name: 'QuotationList',
         component: () => import('@/views/quotation/list/index.vue'),
-        meta: { title: '报价列表' }
+        meta: { title: '报价列表', permission: 'quotation:view' }
       },
       {
         path: 'quotations/compare',
         name: 'QuotationCompare',
         component: () => import('@/views/quotation/compare/index.vue'),
-        meta: { title: '方案对比' }
+        meta: { title: '方案对比', permission: 'quotation:view' }
       },
       {
         path: 'quotations/:id',
         name: 'QuotationEdit',
         component: () => import('@/views/quotation/edit/index.vue'),
-        meta: { title: '报价编辑' }
+        meta: { title: '报价编辑', permission: 'quotation:view' }
       },
       {
         path: 'approvals',
         name: 'Approval',
         component: () => import('@/views/approval/index.vue'),
-        meta: { title: '审批中心', roles: ['MANAGER', 'ADMIN'] }
+        meta: { title: '审批中心', permission: 'approval:view' }
       },
       {
         path: 'customers',
         name: 'Customer',
         component: () => import('@/views/customer/index.vue'),
-        meta: { title: '客户与商机', roles: ['SALES', 'MANAGER', 'ADMIN'] }
+        meta: { title: '客户与商机', permission: 'customer:view' }
       },
       {
         path: 'orders',
         name: 'Order',
         component: () => import('@/views/order/index.vue'),
-        meta: { title: '订单' }
+        meta: { title: '订单', permission: 'order:view' }
       },
       {
         path: 'admin/products',
         name: 'AdminProducts',
         component: () => import('@/views/admin/products/index.vue'),
-        meta: { title: '商品管理', roles: ['ADMIN'] }
+        meta: { title: '商品管理', permission: 'product:view' }
       },
       {
         path: 'admin/kb',
         name: 'AdminKb',
         component: () => import('@/views/admin/kb/index.vue'),
-        meta: { title: '知识库与评测', roles: ['ADMIN'] }
+        meta: { title: '知识库与评测', permission: 'ai:kb' }
       },
       {
         path: 'admin/users',
         name: 'AdminUsers',
         component: () => import('@/views/admin/users/index.vue'),
-        meta: { title: '用户与权限', roles: ['ADMIN'] }
+        meta: { title: '用户与权限', permission: 'system:user' }
       }
     ]
   },
@@ -94,7 +94,7 @@ export const routes: RouteRecordRaw[] = [
         path: '',
         name: 'Screen',
         component: () => import('@/views/screen/index.vue'),
-        meta: { title: '经营大屏', roles: ['MANAGER', 'ADMIN'] }
+        meta: { title: '经营大屏', permission: 'dashboard:view' }
       }
     ]
   },

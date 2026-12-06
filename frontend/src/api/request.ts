@@ -47,10 +47,15 @@ http.interceptors.response.use(
     const body = error.response?.data
 
     if (status === 401) {
-      clearToken()
-      if (!window.location.pathname.startsWith('/login')) {
-        const redirect = encodeURIComponent(`${window.location.pathname}${window.location.search}`)
-        window.location.href = `/login?redirect=${redirect}`
+      if (error.config?.url?.includes('/auth/login')) {
+        // 登录失败属于正常校验结果，不触发全局跳转
+        ElMessage.error(body?.msg || '用户名或密码错误')
+      } else {
+        clearToken()
+        if (!window.location.pathname.startsWith('/login')) {
+          const redirect = encodeURIComponent(`${window.location.pathname}${window.location.search}`)
+          window.location.href = `/login?redirect=${redirect}`
+        }
       }
     } else if (status === 403) {
       ElMessage.error('无权限访问')

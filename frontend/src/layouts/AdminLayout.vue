@@ -1,42 +1,38 @@
 <script setup lang="ts">
+import { ElMessage } from 'element-plus'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { useAuthStore } from '@/stores/auth'
-import type { RoleCode } from '@/types/user'
+import { usePermissionStore } from '@/stores/permission'
 
 interface MenuItem {
   title: string
   path: string
-  roles?: RoleCode[]
+  permission?: string
 }
 
 const menus: MenuItem[] = [
   { title: '首页', path: '/home' },
-  { title: '智能选型', path: '/select' },
-  { title: '报价列表', path: '/quotations' },
-  { title: '审批中心', path: '/approvals', roles: ['MANAGER', 'ADMIN'] },
-  { title: '客户与商机', path: '/customers', roles: ['SALES', 'MANAGER', 'ADMIN'] },
-  { title: '订单', path: '/orders' },
-  { title: '商品管理', path: '/admin/products', roles: ['ADMIN'] },
-  { title: '知识库与评测', path: '/admin/kb', roles: ['ADMIN'] },
-  { title: '用户与权限', path: '/admin/users', roles: ['ADMIN'] },
-  { title: '经营大屏', path: '/screen', roles: ['MANAGER', 'ADMIN'] }
+  { title: '智能选型', path: '/select', permission: 'ai:chat' },
+  { title: '报价列表', path: '/quotations', permission: 'quotation:view' },
+  { title: '审批中心', path: '/approvals', permission: 'approval:view' },
+  { title: '客户与商机', path: '/customers', permission: 'customer:view' },
+  { title: '订单', path: '/orders', permission: 'order:view' },
+  { title: '商品管理', path: '/admin/products', permission: 'product:view' },
+  { title: '知识库与评测', path: '/admin/kb', permission: 'ai:kb' },
+  { title: '用户与权限', path: '/admin/users', permission: 'system:user' },
+  { title: '经营大屏', path: '/screen', permission: 'dashboard:view' }
 ]
 
 const authStore = useAuthStore()
+const permissionStore = usePermissionStore()
 const route = useRoute()
 const router = useRouter()
 
-const visibleMenus = computed(() => {
-  const currentUser = authStore.user
-  return menus.filter((item) => {
-    if (!item.roles || !currentUser) {
-      return true
-    }
-    return item.roles.includes(currentUser.roleCode)
-  })
-})
+const visibleMenus = computed(() =>
+  menus.filter((item) => !item.permission || permissionStore.hasPermission(item.permission))
+)
 
 const activeMenu = computed(() => {
   if (route.path.startsWith('/quotations')) {
@@ -47,11 +43,13 @@ const activeMenu = computed(() => {
 
 const currentTitle = computed(() => route.meta.title ?? '智选报价云')
 const displayName = computed(() => authStore.user?.name ?? '未登录用户')
+const displayAccount = computed(() => authStore.user?.username ?? '')
 
-function handleCommand(command: string): void {
+async function handleCommand(command: string): Promise<void> {
   if (command === 'logout') {
-    authStore.logout()
-    router.push('/login')
+    await authStore.logout()
+    ElMessage.success('已退出登录')
+    await router.replace('/login')
   }
 }
 </script>
@@ -71,7 +69,10 @@ function handleCommand(command: string): void {
       <el-header class="admin-layout__header">
         <span class="admin-layout__title">{{ currentTitle }}</span>
         <el-dropdown @command="handleCommand">
-          <span class="admin-layout__user">{{ displayName }}</span>
+          <span class="admin-layout__user">
+            {{ displayName }}
+            <em v-if="displayAccount" class="admin-layout__account">（{{ displayAccount }}）</em>
+          </span>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="logout">退出登录</el-dropdown-item>
@@ -130,6 +131,12 @@ function handleCommand(command: string): void {
 
 .admin-layout__user {
   cursor: pointer;
+  color: var(--sq-color-text-secondary);
+}
+
+.admin-layout__account {
+  font-style: normal;
+  font-size: 12px;
   color: var(--sq-color-text-secondary);
 }
 
