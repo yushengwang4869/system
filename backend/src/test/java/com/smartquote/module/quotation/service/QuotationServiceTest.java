@@ -19,6 +19,7 @@ import com.smartquote.module.quotation.entity.QuotationItem;
 import com.smartquote.module.quotation.entity.QuotationVersion;
 import com.smartquote.module.quotation.mapper.QuotationItemMapper;
 import com.smartquote.module.quotation.mapper.QuotationMapper;
+import com.smartquote.module.quotation.vo.QuotationCompareVO;
 import com.smartquote.module.quotation.vo.QuotationDetailVO;
 import com.smartquote.module.quotation.vo.QuotationListItemVO;
 import com.smartquote.module.quotation.vo.VersionDiffVO;
@@ -408,6 +409,103 @@ class QuotationServiceTest {
                 eq("回滚自 Q202612060001 v2"));
     }
 
+    @Test
+    void shouldCompareQuotationsWithItemDiffs() {
+        loginAs(5L, "SALES");
+        Quotation first = quotation("DRAFT");
+        Quotation second = quotation("DRAFT");
+        second.setId(101L);
+        second.setQuoteNo("Q202612060002");
+        when(quotationMapper.selectById(100L)).thenReturn(first);
+        when(quotationMapper.selectById(101L)).thenReturn(second);
+
+        QuotationItem firstChanged = itemWith(10L, 5, "500.00");
+        QuotationItem secondChanged = itemWith(10L, 2, "200.00");
+        QuotationItem firstSame = itemWith(12L, 1, "80.00");
+        QuotationItem secondSame = itemWith(12L, 1, "80.00");
+        QuotationItem onlySecond = itemWith(11L, 3, "150.00");
+        when(quotationItemMapper.selectList(any())).thenReturn(
+                List.of(firstChanged, firstSame), List.of(secondChanged, secondSame, onlySecond));
+
+        QuotationCompareVO result = quotationService.compareQuotations(List.of(100L, 101L));
+
+        assertThat(result.getQuotations()).hasSize(2);
+        assertThat(result.getQuotations().get(0).getItemCount()).isEqualTo(2);
+        assertThat(result.getQuotations().get(1).getItemCount()).isEqualTo(3);
+        assertThat(result.getItems()).hasSize(3);
+
+        QuotationCompareVO.CompareItemVO changed = result.getItems().get(0);
+        assertThat(changed.getProductId()).isEqualTo(10L);
+        assertThat(changed.getDifferent()).isTrue();
+        assertThat(changed.getCells()).hasSize(2);
+        assertThat(changed.getCells().get(0).getQty()).isEqualTo(5);
+        assertThat(changed.getCells().get(1).getQty()).isEqualTo(2);
+        assertThat(changed.getCells().get(0).getQuotationId()).isEqualTo(100L);
+        assertThat(changed.getCells().get(1).getQuotationId()).isEqualTo(101L);
+
+        assertThat(result.getItems().get(1).getDifferent()).isFalse();
+        QuotationCompareVO.CompareItemVO added = result.getItems().get(2);
+        assertThat(added.getProductId()).isEqualTo(11L);
+        assertThat(added.getDifferent()).isTrue();
+        assertThat(added.getCells().get(0).getPresent()).isFalse();
+        assertThat(added.getCells().get(1).getPresent()).isTrue();
+        assertThat(added.getCells().get(1).getSubtotal()).isEqualByComparingTo("150.00");
+    }
+
+    @Test
+    void shouldRejectCompareWithInvalidCountOrDuplicates() {
+        loginAs(1L, "ADMIN");
+        assertThatThrownBy(() -> quotationService.compareQuotations(List.of(100L)))
+                .isInstanceOfSatisfying(BizException.class,
+                        ex -> assertThat(ex.getMessage()).isEqualTo("至少选择两份报价进行对比"));
+        assertThatThrownBy(() -> quotationService.compareQuotations(List.of(1L, 2L, 3L, 4L, 5L)))
+                .isInstanceOfSatisfying(BizException.class,
+                        ex -> assertThat(ex.getMessage()).isEqualTo("最多同时对比四份报价"));
+        assertThatThrownBy(() -> quotationService.compareQuotations(List.of(100L, 100L)))
+                .isInstanceOfSatisfying(BizException.class,
+                        ex -> assertThat(ex.getMessage()).isEqualTo("对比报价不能重复"));
+    }
+
+    @Test
+    void shouldRejectCrossCustomerCompare() {
+        loginAs(1L, "ADMIN");
+        Quotation first = quotation("DRAFT");
+        Quotation second = quotation("DRAFT");
+        second.setId(101L);
+        second.setCustomerId(8L);
+        when(quotationMapper.selectById(100L)).thenReturn(first);
+        when(quotationMapper.selectById(101L)).thenReturn(second);
+
+        assertThatThrownBy(() -> quotationService.compareQuotations(List.of(100L, 101L)))
+                .isInstanceOfSatisfying(BizException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.PARAM_INVALID);
+                    assertThat(ex.getMessage()).isEqualTo("仅支持同一客户的报价对比");
+                });
+    }
+
+    @Test
+    void shouldFailCompareWhenQuotationNotAccessible() {
+        loginAs(5L, "SALES");
+        Quotation first = quotation("DRAFT");
+        Quotation other = quotation("DRAFT");
+        other.setId(101L);
+        other.setQuoteNo("Q202612060002");
+        other.setOwnerId(6L);
+        when(quotationMapper.selectById(100L)).thenReturn(first);
+        when(quotationMapper.selectById(101L)).thenReturn(other);
+
+        assertThatThrownBy(() -> quotationService.compareQuotations(List.of(100L, 101L)))
+                .isInstanceOfSatisfying(BizException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+                    assertThat(ex.getMessage()).contains("Q202612060002");
+                });
+        assertThatThrownBy(() -> quotationService.compareQuotations(List.of(100L, 999L)))
+                .isInstanceOfSatisfying(BizException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
+                    assertThat(ex.getMessage()).contains("999");
+                });
+    }
+
     private void stubPersistence() {
         when(quotationMapper.selectMaxQuoteNo(any())).thenReturn(null);
         when(quotationMapper.insert(any(Quotation.class))).thenAnswer(invocation -> {
@@ -487,6 +585,15 @@ class QuotationServiceTest {
         item.setUnitPrice(new BigDecimal("100.00"));
         item.setSubtotal(new BigDecimal("500.00"));
         item.setSort(1);
+        return item;
+    }
+
+    private QuotationItem itemWith(Long productId, int qty, String subtotal) {
+        QuotationItem item = item();
+        item.setProductId(productId);
+        item.setProductName("商品" + productId);
+        item.setQty(qty);
+        item.setSubtotal(new BigDecimal(subtotal));
         return item;
     }
 

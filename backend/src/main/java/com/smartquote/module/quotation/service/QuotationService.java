@@ -19,6 +19,7 @@ import com.smartquote.module.quotation.entity.QuotationItem;
 import com.smartquote.module.quotation.entity.QuotationVersion;
 import com.smartquote.module.quotation.mapper.QuotationItemMapper;
 import com.smartquote.module.quotation.mapper.QuotationMapper;
+import com.smartquote.module.quotation.vo.QuotationCompareVO;
 import com.smartquote.module.quotation.vo.QuotationDetailVO;
 import com.smartquote.module.quotation.vo.QuotationItemVO;
 import com.smartquote.module.quotation.vo.QuotationListItemVO;
@@ -37,7 +38,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -267,6 +271,87 @@ public class QuotationService {
         return detail(draft.getId());
     }
 
+    /**
+     * 多方案对比：2–4 份同客户报价，按商品对齐明细并标记差异。
+     */
+    public QuotationCompareVO compareQuotations(List<Long> ids) {
+        if (ids == null || ids.size() < 2) {
+            throw new BizException(ErrorCode.PARAM_INVALID, "至少选择两份报价进行对比");
+        }
+        if (ids.size() > 4) {
+            throw new BizException(ErrorCode.PARAM_INVALID, "最多同时对比四份报价");
+        }
+        if (ids.stream().distinct().count() != ids.size()) {
+            throw new BizException(ErrorCode.PARAM_INVALID, "对比报价不能重复");
+        }
+        List<Quotation> quotations = ids.stream().map(this::requireAccessible).toList();
+        if (quotations.stream().map(Quotation::getCustomerId).distinct().count() > 1) {
+            throw new BizException(ErrorCode.PARAM_INVALID, "仅支持同一客户的报价对比");
+        }
+
+        Map<Long, List<QuotationItem>> itemsByQuotation = new LinkedHashMap<>();
+        quotations.forEach(quotation -> itemsByQuotation.put(quotation.getId(), listItems(quotation.getId())));
+
+        QuotationCompareVO result = new QuotationCompareVO();
+        result.setQuotations(quotations.stream().map(quotation -> {
+            QuotationCompareVO.CompareQuotationVO vo = new QuotationCompareVO.CompareQuotationVO();
+            vo.setId(quotation.getId());
+            vo.setQuoteNo(quotation.getQuoteNo());
+            vo.setTitle(quotation.getTitle());
+            vo.setStatus(quotation.getStatus());
+            vo.setDiscountRate(quotation.getDiscountRate());
+            vo.setTaxRate(quotation.getTaxRate());
+            vo.setTotalAmount(quotation.getTotalAmount());
+            vo.setFinalAmount(quotation.getFinalAmount());
+            vo.setItemCount(itemsByQuotation.get(quotation.getId()).size());
+            vo.setValidUntil(quotation.getValidUntil());
+            return vo;
+        }).toList());
+
+        Map<Long, QuotationCompareVO.CompareItemVO> rows = new LinkedHashMap<>();
+        quotations.forEach(quotation -> itemsByQuotation.get(quotation.getId()).forEach(item ->
+                rows.computeIfAbsent(item.getProductId(), productId -> {
+                    QuotationCompareVO.CompareItemVO row = new QuotationCompareVO.CompareItemVO();
+                    row.setProductId(productId);
+                    row.setProductName(item.getProductName());
+                    row.setUnit(item.getUnit());
+                    row.setCells(new ArrayList<>());
+                    return row;
+                })));
+        rows.values().forEach(row -> {
+            quotations.forEach(quotation -> {
+                QuotationItem match = itemsByQuotation.get(quotation.getId()).stream()
+                        .filter(item -> item.getProductId().equals(row.getProductId()))
+                        .findFirst().orElse(null);
+                row.getCells().add(compareCell(quotation.getId(), match));
+            });
+            row.setDifferent(isDifferentCell(row.getCells()));
+        });
+        result.setItems(new ArrayList<>(rows.values()));
+        return result;
+    }
+
+    private QuotationCompareVO.ItemCellVO compareCell(Long quotationId, QuotationItem item) {
+        if (item == null) {
+            return new QuotationCompareVO.ItemCellVO(quotationId, false, null, null, null, null, null);
+        }
+        return new QuotationCompareVO.ItemCellVO(quotationId, true, item.getQty(), item.getListPrice(),
+                item.getDiscountRate(), item.getUnitPrice(), item.getSubtotal());
+    }
+
+    private boolean isDifferentCell(List<QuotationCompareVO.ItemCellVO> cells) {
+        if (cells.stream().anyMatch(cell -> !cell.getPresent())) {
+            return true;
+        }
+        QuotationCompareVO.ItemCellVO first = cells.get(0);
+        return cells.stream().skip(1).anyMatch(cell ->
+                !first.getQty().equals(cell.getQty())
+                        || first.getListPrice().compareTo(cell.getListPrice()) != 0
+                        || first.getDiscountRate().compareTo(cell.getDiscountRate()) != 0
+                        || first.getUnitPrice().compareTo(cell.getUnitPrice()) != 0
+                        || first.getSubtotal().compareTo(cell.getSubtotal()) != 0);
+    }
+
     private void recalculate(Quotation quotation, List<QuotationItem> items) {
         applyTotals(quotation, items);
         quotation.setUpdatedAt(LocalDateTime.now());
@@ -276,10 +361,10 @@ public class QuotationService {
     private Quotation requireAccessible(Long id) {
         Quotation quotation = quotationMapper.selectById(id);
         if (quotation == null) {
-            throw new BizException(ErrorCode.NOT_FOUND, "报价不存在");
+            throw new BizException(ErrorCode.NOT_FOUND, "报价不存在: " + id);
         }
         if (ownOnly() && !quotation.getOwnerId().equals(currentUserId())) {
-            throw new BizException(ErrorCode.FORBIDDEN, "无权访问该报价");
+            throw new BizException(ErrorCode.FORBIDDEN, "无权访问该报价: " + quotation.getQuoteNo());
         }
         return quotation;
     }

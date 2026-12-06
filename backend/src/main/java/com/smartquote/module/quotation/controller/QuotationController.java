@@ -7,6 +7,7 @@ import com.smartquote.module.quotation.dto.QuotationItemSaveReq;
 import com.smartquote.module.quotation.dto.QuotationSaveReq;
 import com.smartquote.module.quotation.dto.VersionCreateReq;
 import com.smartquote.module.quotation.service.QuotationService;
+import com.smartquote.module.quotation.vo.QuotationCompareVO;
 import com.smartquote.module.quotation.vo.QuotationDetailVO;
 import com.smartquote.module.quotation.vo.QuotationItemVO;
 import com.smartquote.module.quotation.vo.QuotationListItemVO;
@@ -50,6 +51,11 @@ public class QuotationController {
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size) {
         return Result.ok(quotationService.page(status, customerId, keyword, start, end, page, size));
+    }
+
+    @GetMapping("/compare")
+    public Result<QuotationCompareVO> compare(@RequestParam List<Long> ids) {
+        return Result.ok(quotationService.compareQuotations(ids));
     }
 
     @GetMapping("/{id}")

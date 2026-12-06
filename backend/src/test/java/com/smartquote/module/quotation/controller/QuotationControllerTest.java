@@ -4,6 +4,7 @@ import com.smartquote.common.exception.BizException;
 import com.smartquote.common.exception.ErrorCode;
 import com.smartquote.common.result.PageResult;
 import com.smartquote.module.quotation.service.QuotationService;
+import com.smartquote.module.quotation.vo.QuotationCompareVO;
 import com.smartquote.module.quotation.vo.QuotationDetailVO;
 import com.smartquote.module.quotation.vo.QuotationListItemVO;
 import com.smartquote.module.quotation.vo.VersionDiffVO;
@@ -175,5 +176,21 @@ class QuotationControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40001));
         verify(quotationService, never()).compareVersions(any(), any(), any());
+    }
+
+    @Test
+    void shouldExposeQuotationCompareEndpoint() throws Exception {
+        when(quotationService.compareQuotations(List.of(100L, 101L))).thenReturn(new QuotationCompareVO());
+
+        mockMvc.perform(get("/api/v1/quotations/compare?ids=100,101")
+                        .header(HttpHeaders.AUTHORIZATION, viewerAuthorization))
+                .andExpect(status().isOk());
+
+        when(quotationService.compareQuotations(any()))
+                .thenThrow(new BizException(ErrorCode.PARAM_INVALID, "仅支持同一客户的报价对比"));
+        mockMvc.perform(get("/api/v1/quotations/compare?ids=100,101")
+                        .header(HttpHeaders.AUTHORIZATION, salesAuthorization))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40001));
     }
 }
