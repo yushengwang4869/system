@@ -8,7 +8,9 @@ import com.smartquote.common.exception.BizException;
 import com.smartquote.common.exception.ErrorCode;
 import com.smartquote.common.result.PageResult;
 import com.smartquote.module.customer.dto.CustomerSaveReq;
+import com.smartquote.module.customer.dto.FollowUpSaveReq;
 import com.smartquote.module.customer.entity.Customer;
+import com.smartquote.module.customer.entity.FollowUp;
 import com.smartquote.module.customer.entity.Opportunity;
 import com.smartquote.module.customer.mapper.CustomerMapper;
 import com.smartquote.module.customer.mapper.FollowUpMapper;
@@ -17,6 +19,7 @@ import com.smartquote.module.customer.vo.Customer360VO;
 import com.smartquote.module.customer.vo.CustomerOrderVO;
 import com.smartquote.module.customer.vo.CustomerQuotationVO;
 import com.smartquote.module.customer.vo.CustomerVO;
+import com.smartquote.module.customer.vo.FollowUpVO;
 import com.smartquote.module.customer.vo.FollowUpVO;
 import com.smartquote.module.system.entity.SysUser;
 import com.smartquote.module.system.mapper.SysUserMapper;
@@ -251,6 +254,68 @@ class CustomerServiceTest {
         assertThat(result.getOpportunities()).singleElement()
                 .satisfies(item -> assertThat(item.getStage()).isEqualTo("QUOTING"));
         assertThat(result.getDealAmount()).isEqualByComparingTo("800.00");
+    }
+
+    @Test
+    void shouldCreateFollowUpForOwnCustomer() {
+        loginAs(5L, "SALES");
+        when(customerMapper.selectById(9L)).thenReturn(customer());
+        when(followUpMapper.insert(any(FollowUp.class))).thenAnswer(invocation -> {
+            FollowUp followUp = invocation.getArgument(0);
+            followUp.setId(50L);
+            return 1;
+        });
+        FollowUpSaveReq request = new FollowUpSaveReq();
+        request.setType("PHONE");
+        request.setContent(" 电话回访客户 ");
+        request.setNextTime(LocalDateTime.of(2026, 12, 10, 10, 0));
+
+        Long id = customerService.createFollowUp(9L, request);
+
+        assertThat(id).isEqualTo(50L);
+        ArgumentCaptor<FollowUp> captor = ArgumentCaptor.forClass(FollowUp.class);
+        verify(followUpMapper).insert(captor.capture());
+        assertThat(captor.getValue().getCustomerId()).isEqualTo(9L);
+        assertThat(captor.getValue().getUserId()).isEqualTo(5L);
+        assertThat(captor.getValue().getContent()).isEqualTo("电话回访客户");
+        assertThat(captor.getValue().getNextTime()).isEqualTo(request.getNextTime());
+    }
+
+    @Test
+    void shouldForbidFollowUpOnOthersCustomer() {
+        loginAs(5L, "SALES");
+        Customer other = customer();
+        other.setOwnerId(6L);
+        when(customerMapper.selectById(9L)).thenReturn(other);
+        FollowUpSaveReq request = new FollowUpSaveReq();
+        request.setType("VISIT");
+        request.setContent("上门拜访");
+
+        assertThatThrownBy(() -> customerService.createFollowUp(9L, request))
+                .isInstanceOfSatisfying(BizException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        verify(followUpMapper, never()).insert(any(FollowUp.class));
+    }
+
+    @Test
+    void shouldPageFollowUps() {
+        loginAs(1L, "ADMIN");
+        when(customerMapper.selectById(9L)).thenReturn(customer());
+        FollowUpVO item = new FollowUpVO();
+        item.setId(1L);
+        item.setContent("最近一次跟进");
+        when(followUpMapper.selectPageByCustomer(any(Page.class), any())).thenAnswer(invocation -> {
+            Page<FollowUpVO> pageRequest = invocation.getArgument(0);
+            pageRequest.setRecords(List.of(item));
+            pageRequest.setTotal(1);
+            return pageRequest;
+        });
+
+        PageResult<FollowUpVO> result = customerService.followUpPage(9L, 1, 10);
+
+        assertThat(result.getTotal()).isEqualTo(1);
+        assertThat(result.getRecords()).singleElement()
+                .satisfies(followUp -> assertThat(followUp.getContent()).isEqualTo("最近一次跟进"));
     }
 
     private void loginAs(Long userId, String role) {

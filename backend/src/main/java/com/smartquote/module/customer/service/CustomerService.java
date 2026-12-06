@@ -6,7 +6,9 @@ import com.smartquote.common.exception.BizException;
 import com.smartquote.common.exception.ErrorCode;
 import com.smartquote.common.result.PageResult;
 import com.smartquote.module.customer.dto.CustomerSaveReq;
+import com.smartquote.module.customer.dto.FollowUpSaveReq;
 import com.smartquote.module.customer.entity.Customer;
+import com.smartquote.module.customer.entity.FollowUp;
 import com.smartquote.module.customer.entity.Opportunity;
 import com.smartquote.module.customer.mapper.CustomerMapper;
 import com.smartquote.module.customer.mapper.FollowUpMapper;
@@ -14,6 +16,7 @@ import com.smartquote.module.customer.mapper.OpportunityMapper;
 import com.smartquote.module.customer.vo.Customer360VO;
 import com.smartquote.module.customer.vo.CustomerLastFollowVO;
 import com.smartquote.module.customer.vo.CustomerVO;
+import com.smartquote.module.customer.vo.FollowUpVO;
 import com.smartquote.module.customer.vo.OpportunityVO;
 import com.smartquote.module.system.entity.SysUser;
 import com.smartquote.module.system.mapper.SysUserMapper;
@@ -124,8 +127,7 @@ public class CustomerService {
     public Customer360VO view360(Long id) {
         Customer customer = requireAccessible(id);
         Customer360VO vo = new Customer360VO();
-        List<com.smartquote.module.customer.vo.FollowUpVO> followUps =
-                followUpMapper.selectRecentByCustomer(id);
+        List<FollowUpVO> followUps = followUpMapper.selectRecentByCustomer(id);
         Map<Long, String> ownerNames = loadOwnerNames(List.of(customer.getOwnerId()));
         CustomerLastFollowVO lastFollow = new CustomerLastFollowVO();
         if (!followUps.isEmpty()) {
@@ -139,6 +141,28 @@ public class CustomerService {
         BigDecimal dealAmount = customerMapper.selectDealAmount(id);
         vo.setDealAmount(dealAmount == null ? BigDecimal.ZERO : dealAmount);
         return vo;
+    }
+
+    public PageResult<FollowUpVO> followUpPage(Long customerId, long page, long size) {
+        requireAccessible(customerId);
+        long safePage = Math.max(page, 1);
+        long safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        Page<FollowUpVO> pageRequest = new Page<>(safePage, safeSize);
+        followUpMapper.selectPageByCustomer(pageRequest, customerId);
+        return new PageResult<>(pageRequest.getRecords(), pageRequest.getTotal(), safePage, safeSize);
+    }
+
+    @Transactional
+    public Long createFollowUp(Long customerId, FollowUpSaveReq request) {
+        requireAccessible(customerId);
+        FollowUp followUp = new FollowUp();
+        followUp.setCustomerId(customerId);
+        followUp.setUserId(currentUserId());
+        followUp.setType(request.getType());
+        followUp.setContent(request.getContent().trim());
+        followUp.setNextTime(request.getNextTime());
+        followUpMapper.insert(followUp);
+        return followUp.getId();
     }
 
     private Customer requireAccessible(Long id) {

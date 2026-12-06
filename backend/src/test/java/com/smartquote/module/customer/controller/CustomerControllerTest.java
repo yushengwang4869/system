@@ -1,8 +1,10 @@
 package com.smartquote.module.customer.controller;
 
+import com.smartquote.common.result.PageResult;
 import com.smartquote.module.customer.service.CustomerService;
 import com.smartquote.module.customer.vo.Customer360VO;
 import com.smartquote.module.customer.vo.CustomerVO;
+import com.smartquote.module.customer.vo.FollowUpVO;
 import com.smartquote.module.system.mapper.SysOperationLogMapper;
 import com.smartquote.module.system.mapper.SysPermissionMapper;
 import com.smartquote.security.JwtUtil;
@@ -72,8 +74,9 @@ class CustomerControllerTest {
         when(permissionMapper.selectCodesByRole(anyString())).thenAnswer(invocation -> {
             String role = invocation.getArgument(0);
             return switch (role) {
-                case "ADMIN" -> List.of("customer:view", "customer:create", "customer:update", "customer:delete");
-                case "SALES" -> List.of("customer:view", "customer:create", "customer:update");
+                case "ADMIN" -> List.of("customer:view", "customer:create", "customer:update",
+                        "customer:delete", "customer:follow");
+                case "SALES" -> List.of("customer:view", "customer:create", "customer:update", "customer:follow");
                 case "VIEWER" -> List.of("customer:view");
                 default -> List.of();
             };
@@ -112,6 +115,47 @@ class CustomerControllerTest {
         verify(customerService, never()).create(any());
         verify(customerService, never()).update(any(), any());
         verify(customerService, never()).delete(any());
+    }
+
+    @Test
+    void shouldCreateFollowUpAndListForSales() throws Exception {
+        String body = """
+                {"type":"PHONE","content":"电话回访","nextTime":"2026-12-10T10:00:00"}
+                """;
+        when(customerService.createFollowUp(any(), any())).thenReturn(70L);
+        FollowUpVO followUp = new FollowUpVO();
+        followUp.setId(70L);
+        followUp.setContent("电话回访");
+        when(customerService.followUpPage(9L, 1, 10))
+                .thenReturn(new PageResult<>(List.of(followUp), 1, 1, 10));
+
+        mockMvc.perform(post("/api/v1/customers/9/follow-ups")
+                        .header(HttpHeaders.AUTHORIZATION, salesAuthorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").value(70));
+        mockMvc.perform(get("/api/v1/customers/9/follow-ups")
+                        .header(HttpHeaders.AUTHORIZATION, salesAuthorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].id").value(70));
+        mockMvc.perform(post("/api/v1/customers/9/follow-ups")
+                        .header(HttpHeaders.AUTHORIZATION, viewerAuthorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+
+        verify(customerService).createFollowUp(any(), any());
+    }
+
+    @Test
+    void shouldValidateFollowUpType() throws Exception {
+        mockMvc.perform(post("/api/v1/customers/9/follow-ups")
+                        .header(HttpHeaders.AUTHORIZATION, salesAuthorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"FAX\",\"content\":\"传真\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40001))
+                .andExpect(jsonPath("$.data.type").value("跟进方式只能是 PHONE/VISIT/WECHAT/EMAIL/OTHER"));
+        verify(customerService, never()).createFollowUp(any(), any());
     }
 
     @Test

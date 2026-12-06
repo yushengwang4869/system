@@ -4,9 +4,11 @@ import com.smartquote.common.log.OperLog;
 import com.smartquote.common.result.PageResult;
 import com.smartquote.common.result.Result;
 import com.smartquote.module.customer.dto.CustomerSaveReq;
+import com.smartquote.module.customer.dto.FollowUpSaveReq;
 import com.smartquote.module.customer.service.CustomerService;
 import com.smartquote.module.customer.vo.Customer360VO;
 import com.smartquote.module.customer.vo.CustomerVO;
+import com.smartquote.module.customer.vo.FollowUpVO;
 import com.smartquote.security.RequirePermission;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -66,5 +68,19 @@ public class CustomerController {
     public Result<Void> delete(@PathVariable Long id) {
         customerService.delete(id);
         return Result.ok();
+    }
+
+    @GetMapping("/{id}/follow-ups")
+    public Result<PageResult<FollowUpVO>> followUps(@PathVariable Long id,
+                                                    @RequestParam(defaultValue = "1") long page,
+                                                    @RequestParam(defaultValue = "10") long size) {
+        return Result.ok(customerService.followUpPage(id, page, size));
+    }
+
+    @PostMapping("/{id}/follow-ups")
+    @RequirePermission("customer:follow")
+    @OperLog(module = "客户管理", action = "新增跟进")
+    public Result<Long> createFollowUp(@PathVariable Long id, @Valid @RequestBody FollowUpSaveReq request) {
+        return Result.ok(customerService.createFollowUp(id, request));
     }
 }
