@@ -31,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -46,7 +45,6 @@ import java.util.Set;
 public class QuotationService {
 
     private static final long MAX_PAGE_SIZE = 100;
-    private static final BigDecimal MIN_DISCOUNT = new BigDecimal("0.700");
     private static final BigDecimal ONE = new BigDecimal("1.000");
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private static final Set<String> OWN_ONLY_ROLES = Set.of("SALES", "CUSTOMER");
@@ -60,6 +58,7 @@ public class QuotationService {
     private final ProductMapper productMapper;
     private final ProductService productService;
     private final SysUserMapper sysUserMapper;
+    private final QuotationPricingService pricingService;
 
     public PageResult<QuotationListItemVO> page(String status, Long customerId, String keyword,
                                                 LocalDate start, LocalDate end, long page, long size) {
@@ -261,17 +260,10 @@ public class QuotationService {
 
     private void validateRates(QuotationSaveReq request) {
         if (request.getDiscountRate() != null) {
-            validateDiscount(request.getDiscountRate(), "整单折扣");
+            pricingService.validateDiscount(request.getDiscountRate(), "整单折扣");
         }
-        if (request.getTaxRate() != null
-                && (request.getTaxRate().compareTo(ZERO) < 0 || request.getTaxRate().compareTo(BigDecimal.ONE) > 0)) {
-            throw new BizException(ErrorCode.PARAM_INVALID, "税率需在 0–1 之间");
-        }
-    }
-
-    private void validateDiscount(BigDecimal discount, String label) {
-        if (discount.compareTo(MIN_DISCOUNT) < 0 || discount.compareTo(ONE) > 0) {
-            throw new BizException(ErrorCode.PARAM_INVALID, label + "需在 0.700–1.000 之间");
+        if (request.getTaxRate() != null) {
+            pricingService.validateTaxRate(request.getTaxRate());
         }
     }
 
@@ -302,12 +294,9 @@ public class QuotationService {
                     "商品「" + product.getName() + "」数量需 " + range);
         }
         BigDecimal discount = defaultRate(request.getDiscountRate(), ONE);
-        validateDiscount(discount, "行折扣");
-
         BigDecimal listPrice = productService.resolvePrice(product.getId(), request.getQty());
-        BigDecimal unitPrice = listPrice.multiply(discount).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(request.getQty()))
-                .setScale(2, RoundingMode.HALF_UP);
+        QuotationPricingService.ItemAmount amount =
+                pricingService.calculateItem(listPrice, request.getQty(), discount);
 
         QuotationItem item = new QuotationItem();
         item.setProductId(product.getId());
@@ -316,23 +305,17 @@ public class QuotationService {
         item.setQty(request.getQty());
         item.setListPrice(listPrice);
         item.setDiscountRate(discount);
-        item.setUnitPrice(unitPrice);
-        item.setSubtotal(subtotal);
+        item.setUnitPrice(amount.unitPrice());
+        item.setSubtotal(amount.subtotal());
         item.setSort(sort);
         return item;
     }
 
     private void applyTotals(Quotation quotation, List<QuotationItem> items) {
-        BigDecimal sum = items.stream()
-                .map(QuotationItem::getSubtotal)
-                .reduce(ZERO, BigDecimal::add);
-        BigDecimal discount = quotation.getDiscountRate() == null ? ONE : quotation.getDiscountRate();
-        BigDecimal total = sum.multiply(discount).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal tax = quotation.getTaxRate() == null ? ZERO : quotation.getTaxRate();
-        BigDecimal finalAmount = total.multiply(BigDecimal.ONE.add(tax))
-                .setScale(2, RoundingMode.HALF_UP);
-        quotation.setTotalAmount(total);
-        quotation.setFinalAmount(finalAmount);
+        QuotationPricingService.Totals totals =
+                pricingService.calculateTotals(items, quotation.getDiscountRate(), quotation.getTaxRate());
+        quotation.setTotalAmount(totals.totalAmount());
+        quotation.setFinalAmount(totals.finalAmount());
     }
 
     private void saveItems(Long quotationId, List<QuotationItem> items) {

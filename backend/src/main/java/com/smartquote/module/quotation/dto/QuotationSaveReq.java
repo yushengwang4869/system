@@ -31,7 +31,7 @@ public class QuotationSaveReq {
     private Long opportunityId;
 
     @DecimalMin(value = "0.000", message = "税率不能小于 0")
-    @DecimalMax(value = "1.000", message = "税率不能大于 1")
+    @DecimalMax(value = "0.300", message = "税率不能大于 0.300")
     @Digits(integer = 1, fraction = 3, message = "税率最多 3 位小数")
     private BigDecimal taxRate;
 
