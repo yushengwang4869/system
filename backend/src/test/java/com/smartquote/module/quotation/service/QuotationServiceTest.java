@@ -86,7 +86,7 @@ class QuotationServiceTest {
                     QuotationItem.class);
         }
         quotationService = new QuotationService(quotationMapper, quotationItemMapper, customerMapper,
-                opportunityMapper, productMapper, productService, sysUserMapper);
+                opportunityMapper, productMapper, productService, sysUserMapper, new QuotationPricingService());
         insertedItems.clear();
         insertedQuotation.set(null);
     }
@@ -121,6 +121,40 @@ class QuotationServiceTest {
         });
         assertThat(detail.getTotalAmount()).isEqualByComparingTo("427.50");
         assertThat(detail.getFinalAmount()).isEqualByComparingTo("483.08");
+    }
+
+    @Test
+    void shouldApplyTierPriceWithSpecRoundingToSubtotal() {
+        loginAs(5L, "SALES");
+        when(customerMapper.selectById(9L)).thenReturn(customer());
+        when(productMapper.selectById(10L)).thenReturn(product(1, 10));
+        when(productService.resolvePrice(10L, 3)).thenReturn(new BigDecimal("33.33"));
+        stubPersistence();
+        when(sysUserMapper.selectById(5L)).thenReturn(user());
+
+        QuotationDetailVO detail = quotationService.create(request(3, new BigDecimal("0.950")));
+
+        assertThat(detail.getItems()).singleElement().satisfies(item -> {
+            assertThat(item.getUnitPrice()).isEqualByComparingTo("31.66");
+            assertThat(item.getSubtotal()).isEqualByComparingTo("94.99");
+        });
+        assertThat(detail.getTotalAmount()).isEqualByComparingTo("90.24");
+        assertThat(detail.getFinalAmount()).isEqualByComparingTo("101.97");
+    }
+
+    @Test
+    void shouldRejectTaxRateAboveSpecMaximum() {
+        loginAs(5L, "SALES");
+        when(customerMapper.selectById(9L)).thenReturn(customer());
+        QuotationSaveReq request = request(1, BigDecimal.ONE);
+        request.setTaxRate(new BigDecimal("0.301"));
+
+        assertThatThrownBy(() -> quotationService.create(request))
+                .isInstanceOfSatisfying(BizException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.PARAM_INVALID);
+                    assertThat(ex.getMessage()).contains("0.000–0.300");
+                });
+        verify(quotationMapper, never()).insert(any(Quotation.class));
     }
 
     @Test
