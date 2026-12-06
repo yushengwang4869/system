@@ -9,6 +9,7 @@ import com.smartquote.common.exception.ErrorCode;
 import com.smartquote.common.result.PageResult;
 import com.smartquote.module.customer.dto.CustomerSaveReq;
 import com.smartquote.module.customer.dto.FollowUpSaveReq;
+import com.smartquote.module.customer.dto.OpportunitySaveReq;
 import com.smartquote.module.customer.entity.Customer;
 import com.smartquote.module.customer.entity.FollowUp;
 import com.smartquote.module.customer.entity.Opportunity;
@@ -20,7 +21,7 @@ import com.smartquote.module.customer.vo.CustomerOrderVO;
 import com.smartquote.module.customer.vo.CustomerQuotationVO;
 import com.smartquote.module.customer.vo.CustomerVO;
 import com.smartquote.module.customer.vo.FollowUpVO;
-import com.smartquote.module.customer.vo.FollowUpVO;
+import com.smartquote.module.customer.vo.OpportunityVO;
 import com.smartquote.module.system.entity.SysUser;
 import com.smartquote.module.system.mapper.SysUserMapper;
 import com.smartquote.security.JwtUtil;
@@ -68,6 +69,9 @@ class CustomerServiceTest {
     void setUp() {
         if (TableInfoHelper.getTableInfo(Customer.class) == null) {
             TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Customer.class);
+        }
+        if (TableInfoHelper.getTableInfo(Opportunity.class) == null) {
+            TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Opportunity.class);
         }
         customerService = new CustomerService(customerMapper, followUpMapper, opportunityMapper, sysUserMapper);
     }
@@ -316,6 +320,133 @@ class CustomerServiceTest {
         assertThat(result.getTotal()).isEqualTo(1);
         assertThat(result.getRecords()).singleElement()
                 .satisfies(followUp -> assertThat(followUp.getContent()).isEqualTo("最近一次跟进"));
+    }
+
+    @Test
+    void shouldCreateOpportunityForOwnCustomer() {
+        loginAs(5L, "SALES");
+        when(customerMapper.selectById(9L)).thenReturn(customer());
+        when(opportunityMapper.selectCount(any())).thenReturn(0L);
+        when(opportunityMapper.insert(any(Opportunity.class))).thenAnswer(invocation -> {
+            Opportunity opportunity = invocation.getArgument(0);
+            opportunity.setId(60L);
+            return 1;
+        });
+        OpportunitySaveReq request = opportunityRequest();
+
+        Long id = customerService.createOpportunity(request);
+
+        assertThat(id).isEqualTo(60L);
+        ArgumentCaptor<Opportunity> captor = ArgumentCaptor.forClass(Opportunity.class);
+        verify(opportunityMapper).insert(captor.capture());
+        assertThat(captor.getValue().getOwnerId()).isEqualTo(5L);
+        assertThat(captor.getValue().getStage()).isEqualTo("INITIAL");
+        assertThat(captor.getValue().getName()).isEqualTo("考核平台采购");
+    }
+
+    @Test
+    void shouldRejectDuplicateOpportunityName() {
+        loginAs(5L, "SALES");
+        when(customerMapper.selectById(9L)).thenReturn(customer());
+        when(opportunityMapper.selectCount(any())).thenReturn(1L);
+
+        assertThatThrownBy(() -> customerService.createOpportunity(opportunityRequest()))
+                .isInstanceOfSatisfying(BizException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DUPLICATE));
+        verify(opportunityMapper, never()).insert(any(Opportunity.class));
+    }
+
+    @Test
+    void shouldForbidOpportunityOnOthersCustomer() {
+        loginAs(5L, "SALES");
+        Customer other = customer();
+        other.setOwnerId(6L);
+        when(customerMapper.selectById(9L)).thenReturn(other);
+
+        assertThatThrownBy(() -> customerService.createOpportunity(opportunityRequest()))
+                .isInstanceOfSatisfying(BizException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+    }
+
+    @Test
+    void shouldWriteFollowUpWhenStageChanges() {
+        loginAs(5L, "SALES");
+        when(opportunityMapper.selectById(61L)).thenReturn(opportunity("INITIAL"));
+
+        customerService.updateOpportunityStage(61L, "QUOTING");
+
+        ArgumentCaptor<Opportunity> opportunityCaptor = ArgumentCaptor.forClass(Opportunity.class);
+        verify(opportunityMapper).updateById(opportunityCaptor.capture());
+        assertThat(opportunityCaptor.getValue().getStage()).isEqualTo("QUOTING");
+
+        ArgumentCaptor<FollowUp> followUpCaptor = ArgumentCaptor.forClass(FollowUp.class);
+        verify(followUpMapper).insert(followUpCaptor.capture());
+        FollowUp followUp = followUpCaptor.getValue();
+        assertThat(followUp.getType()).isEqualTo("OTHER");
+        assertThat(followUp.getCustomerId()).isEqualTo(9L);
+        assertThat(followUp.getUserId()).isEqualTo(5L);
+        assertThat(followUp.getContent()).contains("INITIAL").contains("QUOTING");
+    }
+
+    @Test
+    void shouldRejectChangingFinalStage() {
+        loginAs(5L, "SALES");
+        when(opportunityMapper.selectById(61L)).thenReturn(opportunity("WON"));
+
+        assertThatThrownBy(() -> customerService.updateOpportunityStage(61L, "LOST"))
+                .isInstanceOfSatisfying(BizException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.STATE_CONFLICT));
+        verify(opportunityMapper, never()).updateById(any(Opportunity.class));
+        verify(followUpMapper, never()).insert(any(FollowUp.class));
+    }
+
+    @Test
+    void shouldScopeOpportunityListToOwn() {
+        loginAs(5L, "SALES");
+        when(opportunityMapper.selectPage(any(Page.class), any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        PageResult<OpportunityVO> result = customerService.opportunityPage(null, null, 77L, 1, 10);
+
+        assertThat(result.getRecords()).isEmpty();
+        ArgumentCaptor<LambdaQueryWrapper<Opportunity>> captor =
+                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(opportunityMapper).selectPage(any(Page.class), captor.capture());
+        assertThat(captor.getValue().getSqlSegment()).contains("owner_id");
+        assertThat(captor.getValue().getParamNameValuePairs()).containsValue(5L);
+        assertThat(captor.getValue().getParamNameValuePairs()).doesNotContainValue(77L);
+    }
+
+    @Test
+    void shouldForbidUpdatingOthersOpportunity() {
+        loginAs(5L, "SALES");
+        Opportunity other = opportunity("INITIAL");
+        other.setOwnerId(6L);
+        when(opportunityMapper.selectById(61L)).thenReturn(other);
+
+        assertThatThrownBy(() -> customerService.updateOpportunityStage(61L, "QUOTING"))
+                .isInstanceOfSatisfying(BizException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        verify(opportunityMapper, never()).updateById(any(Opportunity.class));
+    }
+
+    private Opportunity opportunity(String stage) {
+        Opportunity opportunity = new Opportunity();
+        opportunity.setId(61L);
+        opportunity.setCustomerId(9L);
+        opportunity.setName("考核平台采购");
+        opportunity.setStage(stage);
+        opportunity.setOwnerId(5L);
+        return opportunity;
+    }
+
+    private OpportunitySaveReq opportunityRequest() {
+        OpportunitySaveReq request = new OpportunitySaveReq();
+        request.setCustomerId(9L);
+        request.setName(" 考核平台采购 ");
+        request.setStage("INITIAL");
+        request.setEstimatedAmount(new BigDecimal("5000.00"));
+        request.setExpectedDate(LocalDateTime.now().toLocalDate());
+        return request;
     }
 
     private void loginAs(Long userId, String role) {

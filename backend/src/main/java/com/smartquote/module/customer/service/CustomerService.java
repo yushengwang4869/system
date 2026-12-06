@@ -7,6 +7,7 @@ import com.smartquote.common.exception.ErrorCode;
 import com.smartquote.common.result.PageResult;
 import com.smartquote.module.customer.dto.CustomerSaveReq;
 import com.smartquote.module.customer.dto.FollowUpSaveReq;
+import com.smartquote.module.customer.dto.OpportunitySaveReq;
 import com.smartquote.module.customer.entity.Customer;
 import com.smartquote.module.customer.entity.FollowUp;
 import com.smartquote.module.customer.entity.Opportunity;
@@ -44,6 +45,9 @@ public class CustomerService {
     private static final long MAX_PAGE_SIZE = 100;
     private static final String DEFAULT_LEVEL = "C";
     private static final Set<String> OWN_ONLY_ROLES = Set.of("SALES", "CUSTOMER");
+    private static final Set<String> OPPORTUNITY_STAGES = Set.of(
+            "INITIAL", "NEED_CONFIRMED", "QUOTING", "WON", "LOST");
+    private static final Set<String> FINAL_STAGES = Set.of("WON", "LOST");
 
     private final CustomerMapper customerMapper;
     private final FollowUpMapper followUpMapper;
@@ -163,6 +167,130 @@ public class CustomerService {
         followUp.setNextTime(request.getNextTime());
         followUpMapper.insert(followUp);
         return followUp.getId();
+    }
+
+    public PageResult<OpportunityVO> opportunityPage(Long customerId, String stage,
+                                                     Long ownerId, long page, long size) {
+        validateStage(stage);
+        if (customerId != null) {
+            requireAccessible(customerId);
+        }
+        long safePage = Math.max(page, 1);
+        long safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        Long effectiveOwnerId = ownOnly() ? currentUserId() : ownerId;
+        Page<Opportunity> pageRequest = new Page<>(safePage, safeSize);
+        opportunityMapper.selectPage(pageRequest, Wrappers.<Opportunity>lambdaQuery()
+                .eq(customerId != null, Opportunity::getCustomerId, customerId)
+                .eq(StringUtils.hasText(stage), Opportunity::getStage, stage)
+                .eq(effectiveOwnerId != null, Opportunity::getOwnerId, effectiveOwnerId)
+                .orderByDesc(Opportunity::getId));
+        return new PageResult<>(pageRequest.getRecords().stream().map(this::toVO).toList(),
+                pageRequest.getTotal(), safePage, safeSize);
+    }
+
+    @Transactional
+    public Long createOpportunity(OpportunitySaveReq request) {
+        requireAccessible(request.getCustomerId());
+        String name = request.getName().trim();
+        ensureOpportunityNameUnique(request.getCustomerId(), name, null);
+
+        Opportunity opportunity = new Opportunity();
+        opportunity.setCustomerId(request.getCustomerId());
+        opportunity.setName(name);
+        opportunity.setStage(StringUtils.hasText(request.getStage()) ? request.getStage() : "INITIAL");
+        opportunity.setEstimatedAmount(request.getEstimatedAmount());
+        opportunity.setExpectedDate(request.getExpectedDate());
+        opportunity.setOwnerId(currentUserId());
+        opportunity.setRemark(request.getRemark());
+        opportunityMapper.insert(opportunity);
+        return opportunity.getId();
+    }
+
+    @Transactional
+    public void updateOpportunity(Long id, OpportunitySaveReq request) {
+        Opportunity opportunity = requireOpportunity(id);
+        requireAccessible(request.getCustomerId());
+        String name = request.getName().trim();
+        ensureOpportunityNameUnique(request.getCustomerId(), name, id);
+        validateStage(request.getStage());
+
+        String oldStage = opportunity.getStage();
+        String targetStage = StringUtils.hasText(request.getStage()) ? request.getStage() : oldStage;
+        boolean stageChanged = !oldStage.equals(targetStage);
+        if (stageChanged) {
+            ensureStageTransitionAllowed(oldStage);
+        }
+        opportunity.setCustomerId(request.getCustomerId());
+        opportunity.setName(name);
+        opportunity.setStage(targetStage);
+        opportunity.setEstimatedAmount(request.getEstimatedAmount());
+        opportunity.setExpectedDate(request.getExpectedDate());
+        opportunity.setRemark(request.getRemark());
+        opportunityMapper.updateById(opportunity);
+        if (stageChanged) {
+            appendStageFollowUp(opportunity, oldStage, targetStage);
+        }
+    }
+
+    @Transactional
+    public void updateOpportunityStage(Long id, String stage) {
+        validateStage(stage);
+        Opportunity opportunity = requireOpportunity(id);
+        String oldStage = opportunity.getStage();
+        if (oldStage.equals(stage)) {
+            return;
+        }
+        ensureStageTransitionAllowed(oldStage);
+        opportunity.setStage(stage);
+        opportunityMapper.updateById(opportunity);
+        appendStageFollowUp(opportunity, oldStage, stage);
+    }
+
+    private Opportunity requireOpportunity(Long id) {
+        Opportunity opportunity = opportunityMapper.selectById(id);
+        if (opportunity == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "商机不存在");
+        }
+        if (ownOnly() && !opportunity.getOwnerId().equals(currentUserId())) {
+            throw new BizException(ErrorCode.FORBIDDEN, "无权访问该商机");
+        }
+        return opportunity;
+    }
+
+    private void ensureOpportunityNameUnique(Long customerId, String name, Long excludeId) {
+        Long count = opportunityMapper.selectCount(Wrappers.<Opportunity>lambdaQuery()
+                .eq(Opportunity::getCustomerId, customerId)
+                .eq(Opportunity::getName, name)
+                .ne(excludeId != null, Opportunity::getId, excludeId));
+        if (count != null && count > 0) {
+            throw new BizException(ErrorCode.DUPLICATE, "该客户下已存在同名商机");
+        }
+    }
+
+    private void validateStage(String stage) {
+        if (StringUtils.hasText(stage) && !OPPORTUNITY_STAGES.contains(stage)) {
+            throw new BizException(ErrorCode.PARAM_INVALID,
+                    "商机阶段只能是 INITIAL/NEED_CONFIRMED/QUOTING/WON/LOST");
+        }
+    }
+
+    private void ensureStageTransitionAllowed(String currentStage) {
+        if (FINAL_STAGES.contains(currentStage)) {
+            throw new BizException(ErrorCode.STATE_CONFLICT, "已赢单或输单的商机不能变更阶段");
+        }
+    }
+
+    /**
+     * 阶段变更写入客户跟进时间线（跟进方式记为 OTHER），便于销售追溯。
+     */
+    private void appendStageFollowUp(Opportunity opportunity, String oldStage, String newStage) {
+        FollowUp followUp = new FollowUp();
+        followUp.setCustomerId(opportunity.getCustomerId());
+        followUp.setUserId(currentUserId());
+        followUp.setType("OTHER");
+        followUp.setContent("商机「" + opportunity.getName() + "」阶段由 " + oldStage
+                + " 变更为 " + newStage);
+        followUpMapper.insert(followUp);
     }
 
     private Customer requireAccessible(Long id) {
