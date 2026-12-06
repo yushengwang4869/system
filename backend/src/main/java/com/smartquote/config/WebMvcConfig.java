@@ -31,13 +31,13 @@ public class WebMvcConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/api/v1/**")
-                .excludePathPatterns("/api/v1/health", "/api/v1/auth/captcha", "/api/v1/auth/login");
+                .excludePathPatterns("/api/v1/health", "/api/v1/auth/captcha", "/api/v1/auth/login", "/api/v1/share/**");
         registry.addInterceptor(operLogInterceptor)
                 .addPathPatterns("/api/v1/**")
-                .excludePathPatterns("/api/v1/health", "/api/v1/auth/captcha", "/api/v1/auth/login");
+                .excludePathPatterns("/api/v1/health", "/api/v1/auth/captcha", "/api/v1/auth/login", "/api/v1/share/**");
         registry.addInterceptor(permissionInterceptor)
                 .addPathPatterns("/api/v1/**")
-                .excludePathPatterns("/api/v1/health", "/api/v1/auth/captcha", "/api/v1/auth/login");
+                .excludePathPatterns("/api/v1/health", "/api/v1/auth/captcha", "/api/v1/auth/login", "/api/v1/share/**");
     }
 
     @Override

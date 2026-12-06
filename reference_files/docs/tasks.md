@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.24 |
+| 文档版本 | v1.26 |
 | 更新日期 | 2026-12-06 |
 | 状态集合 | 待开始 / 进行中 / 已完成 / 待修复 |
 | 关联文档 | `spec.md`、`tech.md`、`schema.md`、`agent.md` |
@@ -69,6 +69,7 @@
 | T32 | 版本快照、回滚与版本对比 | 报价 | 新增 `quotation_version` 实体与 4 个版本接口：手动快照 `POST /quotations/{id}/versions`、版本列表（按版本号倒序）、版本对比 `from,to`、回滚 `POST /quotations/{id}/versions/{no}/rollback`；快照含客户（手机号脱敏）/明细/折扣/税率/总额/有效期，`version_no = current_version + 1` 且同事务更新报价；快照无更新/删除入口；diff 输出整单字段变化与明细 ADDED/REMOVED/MODIFIED；回滚按快照价格新建 DRAFT 报价（新单号、当前用户归属）并生成其 v1 快照，原报价不变；提交/通过/转单快照由 T40/T42 复用 `QuotationVersionService.snapshot` | `mvn -B -ntp test` 162/162 通过（新增 12 个版本用例）；真实 MySQL/Redis 联调 17 项全通过：v2/v3 快照递增、列表倒序、qty 1→2 明细 MODIFIED、仅金额字段变化、回滚新草稿金额与 v2 快照一致且原报价不变、回滚草稿自带 v1 版本、未知版本 40001、VIEWER 写操作 403、缺参 40001；测试数据已物理清理 |
 | T33 | 多方案对比 | 报价 | 新增 `GET /quotations/compare?ids=`：支持 2–4 份报价，少于 2 份/超过 4 份/重复 ID 均 40001；强制同一客户，跨客户 40001；任一报价不存在 40401、无权访问 40301 且提示具体单号；返回各报价总价/折扣/税率/条目数/有效期，以及按商品对齐的明细单元格（present/qty/listPrice/discountRate/unitPrice/subtotal）与 `different` 差异标记，供前端高亮与“只看差异”过滤 | `mvn -B -ntp test` 167/167 通过（新增 5 个对比用例）；真实 MySQL/Redis 联调 14 项全通过：数量差异标记、相同明细不标记、仅一方有商品、跨客户/单份/五份/重复均 40001、不存在 40401；测试数据已物理清理 |
 | T34 | Excel/PDF 导出 | 报价 | 新增 `GET /quotations/{id}/export?format=excel|pdf`（`quotation:export` + 操作日志）；`QuotationExportService` 用 POI 生成 xlsx（元信息、7 列明细、金额 `0.00`/折扣税率 `0.000` 数字格式），用 OpenPDF 内置 STSong-Light/UniGB-UCS2-H 生成 PDF（抬头、单号、方案、客户、明细表、整单折扣/税率、未税金额、含税总价、有效期）；文件名 `{客户单位}-{单号}.{扩展名}`，非法字符替换并按 `filename*=UTF-8''` URL 编码；非法格式 40001 | `mvn -B -ntp clean test` 173/173 通过（新增 6 个导出用例：Excel 中文与两位小数格式、PDF 抬头/明细/总价/有效期文本校验、文件名编码与非法字符清理、格式拒绝、权限）；真实联调 9 项全通过：xlsx/pdf 签名与 Content-Type、Content-Disposition 含客户单位且 URL 编码正确、VIEWER 403、txt 40001；测试数据已物理清理 |
+| T35 | 分享链接 | 报价 | 新增 `POST /quotations/{id}/share`、公开 `GET /share/{token}` 与 `/share/{token}/export`；Token 使用 SecureRandom + Base64URL 生成 32 位随机字符串，默认 72 小时/50 次，支持自定义正整数时限与次数；按存在、状态、过期、次数顺序校验，条件更新原子递增访问次数；仅 DRAFT/APPROVED 可分享；公开视图严格按白名单返回公司、客户、明细、折扣、总价与有效期，不包含成本价、备注、归属人与联系方式 | `mvn -B -ntp clean test` 182/182 通过（新增 9 个分享用例）；真实 MySQL/Redis 联调通过默认/自定义分享、VIEWER 403、PENDING 40902、免登录查看与字段白名单、公开 PDF 签名/响应头、超次/过期/不存在失效、访问计数持久化；测试分享与日志已清理 |
 
 ---
 
@@ -90,7 +91,6 @@
 
 | ID | 任务 | 模块 | 优先级 | 依赖 | 验收标准 |
 | --- | --- | --- | --- | --- | --- |
-| T35 | 分享链接 | 报价 | P0 | T32 | Token 随机；默认 72h/50 次；过期/超次数/不存在均失效；分享页不返回成本价与内部备注 |
 | T36 | 报价列表/编辑/对比前端 | 前端 | P0 | T30–T35 | 列表筛选分页；复制报价生成新草稿；编辑页算价、版本、导出、分享、提交审批可用；未保存离开拦截；状态只读正确 |
 
 ### 5.4 阶段四：审批、订单与大屏
