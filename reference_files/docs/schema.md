@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.2 |
+| 文档版本 | v1.3 |
 | 编写日期 | 2026-12-04 |
 | 文档定位 | 数据库结构与接口的唯一依据 |
 | 关联文档 | `spec.md`（产品行为）、`tech.md`（技术规范）、`tasks.md`（任务）、`agent.md`（协作规则） |
@@ -987,13 +987,14 @@ erDiagram
 
 `DELETE /products/{id}` 使用 `product:delete` 权限并执行逻辑删除；历史报价仍通过既有快照查看，不受商品删除或下架影响。新报价通过 `GET /products?status=1` 获取可选商品，仅返回上架商品。
 
-### 9.3 客户与商机（10）
+### 9.3 客户与商机（11）
 
 | 阶段 | 方法 | 路径 | 入参 | 出参 | 主要错误 |
 | --- | --- | --- | --- | --- | --- |
 | MVP | GET | `/customers` | `keyword,level,ownerId,page,size` | `Page<CustomerVO>` | 40301 |
 | MVP | POST | `/customers` | `CustomerSaveReq` | `id` | 40901 |
 | MVP | PUT | `/customers/{id}` | `CustomerSaveReq` | `null` | 40401/40901 |
+| MVP | DELETE | `/customers/{id}` | — | `null` | 40401/40301 |
 | MVP | GET | `/customers/{id}/360` | — | `Customer360VO` | 40401/40301 |
 | MVP | GET | `/customers/{id}/follow-ups` | `page,size` | `Page<FollowUpVO>` | 40401 |
 | MVP | POST | `/customers/{id}/follow-ups` | `FollowUpSaveReq` | `id` | 40401 |
@@ -1082,7 +1083,9 @@ erDiagram
 | P2 | PUT | `/bad-cases/{id}` | `{status,resolution}` | `null` | 40401 |
 | P2 | POST | `/eval/run` | `{caseIds?}` | `EvalRunVO` | 50001 |
 
-**合计：11 + 14 + 10 + 21 + 10 + 4 + 6 + 12 = 88 个接口。**
+**合计：11 + 14 + 11 + 21 + 10 + 4 + 6 + 12 = 89 个接口。**
+
+客户数据范围：`SALES` 与 `CUSTOMER` 仅能访问本人归属客户（列表自动按本人过滤，详情/360/编辑/删除他人客户返回 40301）；`MANAGER`、`ADMIN`、`VIEWER` 可访问全部客户，`VIEWER` 只读。客户删除为逻辑删除，历史报价与订单保留；单位+电话唯一性含已删除记录。
 
 > 与 `reference_files/docs/开发文档.md` 的 65 个估算相比，本文件补齐了商机 CRUD、商品文件上传、多方案对比、折扣策略、通知全部已读、知识库管理、bad case 与评测等管理接口。以后者为准。
 
@@ -1147,3 +1150,4 @@ erDiagram
 | v1.0 | 2026-12-04 | 首版定稿候选：30 张表、枚举、关系、事务、87 个接口、DTO、错误码、迁移方案 |
 | v1.1 | 2026-12-05 | 新增 `VIEWER` 只读角色；初始账号收敛为 `admin` 与 `demo`；补充只读约束、并发登录与限流说明 |
 | v1.2 | 2026-12-06 | T20 评审确认新增 `DELETE /products/{id}` 商品逻辑删除接口；明确新报价使用 `status=1` 筛选上架商品；接口总数调整为 88 |
+| v1.3 | 2026-12-06 | T24 评审确认新增 `DELETE /customers/{id}` 客户逻辑删除接口；补充客户数据范围与去重规则；接口总数调整为 89 |
