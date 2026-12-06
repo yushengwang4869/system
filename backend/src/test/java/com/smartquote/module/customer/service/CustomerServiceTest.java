@@ -215,6 +215,21 @@ class CustomerServiceTest {
     }
 
     @Test
+    void shouldKeepRemarkWhenUpdateOmitsIt() {
+        loginAs(5L, "SALES");
+        Customer existing = customer();
+        existing.setRemark("老备注");
+        when(customerMapper.selectById(9L)).thenReturn(existing);
+        when(customerMapper.countByNameAndPhoneIncludingDeleted("测试单位", "13800000000", 9L)).thenReturn(0L);
+
+        customerService.update(9L, request());
+
+        ArgumentCaptor<Customer> captor = ArgumentCaptor.forClass(Customer.class);
+        verify(customerMapper).updateById(captor.capture());
+        assertThat(captor.getValue().getRemark()).isEqualTo("老备注");
+    }
+
+    @Test
     void shouldReturn360Aggregation() {
         loginAs(1L, "ADMIN");
         when(customerMapper.selectById(9L)).thenReturn(customer());

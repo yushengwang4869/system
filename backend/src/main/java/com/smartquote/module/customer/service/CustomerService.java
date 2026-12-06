@@ -110,7 +110,11 @@ public class CustomerService {
         ensureUnique(name, phone, id);
         validateLevel(request.getLevel());
 
+        String oldRemark = customer.getRemark();
         applyRequest(customer, request, name, phone);
+        if (request.getRemark() == null) {
+            customer.setRemark(oldRemark);
+        }
         if ("ADMIN".equals(UserContext.currentRole()) && request.getOwnerId() != null) {
             ensureOwnerExists(request.getOwnerId());
             customer.setOwnerId(request.getOwnerId());
