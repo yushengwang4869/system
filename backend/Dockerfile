@@ -9,7 +9,8 @@ RUN --mount=type=cache,target=/root/.m2/repository \
     && find target -maxdepth 1 -name '*.jar' ! -name '*.original' -exec cp {} /build/app.jar \;
 
 FROM eclipse-temurin:17-jre-alpine
-RUN addgroup -S app && adduser -S app -G app
+RUN addgroup -S app && adduser -S app -G app \
+    && mkdir -p /data/files && chown -R app:app /data
 WORKDIR /app
 COPY --from=build /build/app.jar /app/app.jar
 USER app

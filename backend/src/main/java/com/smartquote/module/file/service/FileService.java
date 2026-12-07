@@ -2,13 +2,8 @@ package com.smartquote.module.file.service;
 
 import com.smartquote.common.exception.BizException;
 import com.smartquote.common.exception.ErrorCode;
-import com.smartquote.config.MinioProperties;
+import com.smartquote.module.file.storage.FileStorage;
 import com.smartquote.module.file.vo.FileVO;
-import io.minio.BucketExistsArgs;
-import io.minio.MakeBucketArgs;
-import io.minio.MinioClient;
-import io.minio.PutObjectArgs;
-import io.minio.SetBucketPolicyArgs;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -23,7 +18,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * MinIO 文件上传：图片 ≤5MB、文档 ≤20MB，返回可直接访问的 URL。
+ * 文件上传：图片 ≤5MB、文档 ≤20MB，返回可直接访问的 URL。
+ *
+ * <p>默认使用 MinIO；设置 smartquote.storage.type=local 时写入本地磁盘。
  */
 @Slf4j
 @Service
@@ -39,10 +36,7 @@ public class FileService {
     private static final String DEFAULT_BIZ_TYPE = "product-image";
     private static final DateTimeFormatter MONTH_FORMAT = DateTimeFormatter.ofPattern("yyyyMM");
 
-    private final MinioClient minioClient;
-    private final MinioProperties properties;
-
-    private volatile boolean bucketInitialized;
+    private final FileStorage fileStorage;
 
     public FileVO upload(MultipartFile file, String bizType) {
         String originalName = resolveOriginalName(file);
@@ -62,22 +56,18 @@ public class FileService {
         String contentType = StringUtils.hasText(file.getContentType())
                 ? file.getContentType()
                 : defaultContentType(extension);
-        ensureBucket();
-        try (var stream = file.getInputStream()) {
-            minioClient.putObject(PutObjectArgs.builder()
-                    .bucket(properties.getBucket())
-                    .object(objectName)
-                    .stream(stream, file.getSize(), -1)
-                    .contentType(contentType)
-                    .build());
+
+        String url;
+        try {
+            url = fileStorage.store(objectName, file, contentType);
         } catch (Exception ex) {
-            log.error("MinIO 上传失败: object={}", objectName, ex);
+            log.error("文件上传失败: object={}", objectName, ex);
             throw new BizException(ErrorCode.INTERNAL_ERROR, "文件上传失败，请稍后重试");
         }
 
         FileVO vo = new FileVO();
         vo.setFileId(objectName);
-        vo.setUrl(buildPublicUrl(objectName));
+        vo.setUrl(url);
         vo.setName(originalName);
         vo.setSize(file.getSize());
         vo.setContentType(contentType);
@@ -125,48 +115,5 @@ public class FileService {
             case "pdf" -> "application/pdf";
             default -> "application/octet-stream";
         };
-    }
-
-    private String buildPublicUrl(String objectName) {
-        String endpoint = properties.getEndpoint();
-        if (endpoint.endsWith("/")) {
-            endpoint = endpoint.substring(0, endpoint.length() - 1);
-        }
-        return endpoint + "/" + properties.getBucket() + "/" + objectName;
-    }
-
-    /**
-     * 首次上传时创建桶并开放匿名只读（不支持列举），保证返回的 URL 可直接访问。
-     */
-    private void ensureBucket() {
-        if (bucketInitialized) {
-            return;
-        }
-        synchronized (this) {
-            if (bucketInitialized) {
-                return;
-            }
-            String bucket = properties.getBucket();
-            try {
-                boolean exists = minioClient.bucketExists(BucketExistsArgs.builder().bucket(bucket).build());
-                if (!exists) {
-                    minioClient.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
-                }
-                minioClient.setBucketPolicy(SetBucketPolicyArgs.builder()
-                        .bucket(bucket)
-                        .config(readOnlyPolicy(bucket))
-                        .build());
-                bucketInitialized = true;
-            } catch (Exception ex) {
-                log.error("MinIO 桶初始化失败: bucket={}", bucket, ex);
-                throw new BizException(ErrorCode.INTERNAL_ERROR, "文件存储不可用，请稍后重试");
-            }
-        }
-    }
-
-    private String readOnlyPolicy(String bucket) {
-        return """
-                {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},
-                "Action":["s3:GetObject"],"Resource":["arn:aws:s3:::%s/*"]}]}""".formatted(bucket);
     }
 }

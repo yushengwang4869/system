@@ -1,0 +1,219 @@
+# 2C2G 轻量部署：6 个容器，去掉 RabbitMQ 与 MinIO
+# 审批提醒/超时改由后端定时扫描，文件改为本地磁盘存储
+# 启动：docker compose -f docker-compose.lite.yml up -d --wait
+name: system
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: smartquote-mysql
+    restart: unless-stopped
+    mem_limit: 352m
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+      - --skip-name-resolve
+      - --performance-schema=OFF
+      - --innodb-buffer-pool-size=96M
+      - --innodb-log-buffer-size=8M
+      - --max-connections=50
+      - --table-open-cache=200
+      - --thread-cache-size=8
+      - --sort-buffer-size=512K
+      - --join-buffer-size=512K
+      - --read-buffer-size=256K
+      - --read-rnd-buffer-size=256K
+      - --tmp-table-size=16M
+      - --max-heap-table-size=16M
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-smartquote_root_dev}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-smartquote}
+      MYSQL_USER: ${MYSQL_USER:-smartquote}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-smartquote_dev}
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'mysqladmin ping -h 127.0.0.1 -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - smartquote
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: smartquote-redis
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-smartquote_dev}
+    command:
+      - redis-server
+      - --appendonly
+      - "no"
+      - --requirepass
+      - "${REDIS_PASSWORD:-smartquote_dev}"
+      - --maxmemory
+      - "48mb"
+      - --maxmemory-policy
+      - allkeys-lru
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$${REDIS_PASSWORD}" ping | grep PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - smartquote
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    container_name: smartquote-qdrant
+    restart: unless-stopped
+    mem_limit: 160m
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      QDRANT__TELEMETRY_DISABLED: "true"
+    ports:
+      - "${QDRANT_HTTP_PORT:-6333}:6333"
+      - "${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+    networks:
+      - smartquote
+
+  backend:
+    build:
+      context: ../backend
+    image: smartquote-backend:local
+    container_name: smartquote-backend
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-smartquote}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+      DB_USERNAME: ${MYSQL_USER:-smartquote}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-smartquote_dev}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-smartquote_dev}
+      STORAGE_TYPE: local
+      STORAGE_LOCAL_ROOT: /data/files
+      APPROVAL_MQ_ENABLED: "false"
+      APPROVAL_SCHEDULER_ENABLED: "true"
+      MANAGEMENT_HEALTH_RABBIT_ENABLED: "false"
+      JAVA_OPTS: "-XX:MaxRAMPercentage=60 -XX:MaxMetaspaceSize=96m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError"
+      JWT_SECRET: ${JWT_SECRET:-smartquote-dev-only-jwt-secret-change-me-2026}
+      JWT_EXPIRE_HOURS: ${JWT_EXPIRE_HOURS:-8}
+      CORS_ALLOWED_ORIGINS: http://localhost:${FRONTEND_PORT:-80},http://127.0.0.1:${FRONTEND_PORT:-80}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    volumes:
+      - file-data:/data/files
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    networks:
+      - smartquote
+
+  ai-service:
+    build:
+      context: ../ai-service
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    image: smartquote-ai:local
+    container_name: smartquote-ai
+    restart: unless-stopped
+    mem_limit: 288m
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      ENV: prod
+      PORT: 8000
+      MALLOC_ARENA_MAX: "2"
+      JWT_SECRET: ${JWT_SECRET:-smartquote-dev-only-jwt-secret-change-me-2026}
+      AI_DB_DSN: mysql+pymysql://${MYSQL_USER:-smartquote}:${MYSQL_PASSWORD:-smartquote_dev}@mysql:3306/${MYSQL_DATABASE:-smartquote}?charset=utf8mb4
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-smartquote_kb}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+      RERANK_BASE_URL: ${RERANK_BASE_URL:-}
+      RERANK_API_KEY: ${RERANK_API_KEY:-}
+      RERANK_MODEL: ${RERANK_MODEL:-bge-reranker-v2-m3}
+      CORS_ORIGINS: http://localhost:${FRONTEND_PORT:-80},http://127.0.0.1:${FRONTEND_PORT:-80}
+    ports:
+      - "${AI_PORT:-8000}:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks:
+      - smartquote
+
+  frontend:
+    build:
+      context: ../frontend
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+    image: smartquote-frontend:local
+    container_name: smartquote-frontend
+    restart: unless-stopped
+    mem_limit: 48m
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    networks:
+      - smartquote
+
+networks:
+  smartquote:
+    name: smartquote-net
+    driver: bridge
+
+volumes:
+  mysql-data:
+  redis-data:
+  qdrant-data:
+  file-data:

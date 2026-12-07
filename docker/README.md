@@ -169,3 +169,30 @@ ab -n 20000 -c 50 -H "Authorization: Bearer <token>" http://127.0.0.1/api/v1/pro
 ```
 
 验收基线：错误率 <1%，P95 <300ms；容器无重启、无 OOM。24 小时长稳需在生产服务器持续观察 `docker stats` 与容器重启次数。
+
+2C2G 轻量部署按 20 并发验收：错误率 <1%，P95 <500ms；AI 指标保持不变。
+
+## 12. 轻量部署（2C2G）
+
+`docker-compose.lite.yml` 只启动 6 个容器：MySQL、Redis、Qdrant、后端、AI、前端，去掉了 RabbitMQ 和 MinIO：
+
+- 审批提醒与超时改由后端 `ApprovalDeadlineJob` 每分钟扫描 `approval_task.deadline`，业务行为不变。
+- 上传文件写入 Docker 卷 `file-data`，通过 `/files/**` 访问，不再需要对象存储。
+- 内存上限合计 1296m（MySQL 352m、后端 384m、AI 288m、Qdrant 160m、Redis 64m、前端 48m），实测常驻约 650MB。
+
+```bash
+cd docker
+docker compose -f docker-compose.lite.yml up -d --wait
+```
+
+注意事项：
+
+1. 服务器上不要构建镜像。Vite/Maven 构建峰值会超过 2GB，请在本地或 CI 构建后推送镜像，服务器只执行 `docker compose -f docker-compose.lite.yml pull`。
+2. 建议 2C2G 服务器额外配置 2GB swap，避免构建缓存或流量尖峰触发 OOM。
+3. 本地文件卷备份：
+   ```bash
+   docker run --rm -v system_file-data:/data -v "$PWD":/backup alpine \
+     tar czf /backup/files-$(date +%F).tar.gz -C /data .
+   ```
+4. 升级回完整版：停掉轻量栈后执行 `docker compose -f docker-compose.yml up -d`，两个 Compose 共用 `system_*` 数据卷。
+5. 2C2G 下建议把后端和 AI 的副本数固定为 1，不要启用多 worker。

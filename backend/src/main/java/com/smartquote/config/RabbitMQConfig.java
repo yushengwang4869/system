@@ -22,6 +22,7 @@ import java.util.Map;
  * <p>延迟交换机依赖 rabbitmq_delayed_message_exchange 插件；消费者失败重试 3 次后进入死信队列。
  */
 @Configuration
+@ConditionalOnProperty(name = "smartquote.approval.mq.enabled", havingValue = "true", matchIfMissing = true)
 public class RabbitMQConfig {
 
     public static final String DELAY_EXCHANGE = "smartquote.delay";
