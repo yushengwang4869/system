@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.35 |
+| 文档版本 | v1.36 |
 | 更新日期 | 2026-12-07 |
 | 状态集合 | 待开始 / 进行中 / 已完成 / 待修复 |
 | 关联文档 | `spec.md`、`tech.md`、`schema.md`、`agent.md` |
@@ -46,6 +46,14 @@
 | T44 | 审批中心、订单与大屏前端 | 前端 | 新增 `api/approval.ts`、`api/order.ts`、`api/dashboard.ts`；审批中心支持待办/已办分页、通过/驳回弹窗（驳回意见≥5 字）与审批时间线抽屉；订单页支持状态/客户/日期筛选、详情与明细、状态时间线、导出，确认/发货/完成/取消按钮按当前状态与 `order:update` 权限禁用；大屏页展示 6 个指标卡、12 个月趋势、品类热力、销售排行，ECharts 自适应，支持区间切换、刷新、全屏与返回；修复登录页错误只弹 toast 的问题，改为表单上方持久展示；修复后端 CORS 仅允许 `localhost:5173` 导致 `127.0.0.1:5173` 登录 403 的问题 | `npm run lint` 通过；`npm run test:unit` 16/16 通过；`npm run build`（含 vue-tsc）通过；`mvn -B -ntp test` 224/224 通过；浏览器 admin 实测：待办出现 T44-UI-Q1 且时间线含第 1 步/待审批，订单 O20261110000001 详情中确认/完成按钮禁用、发货/取消可用，大屏 1080P 无滚动条与重叠、2K 同一桌面断点等比撑满，5 个接口均 200；验证数据已清理 |
 | T61 | 首页与个人看板 | 前端 | 欢迎区展示姓名、角色与日期；快捷入口按权限码渲染（AI 选型/新建报价/待办审批/商品浏览，待办带数量角标）；3 个数据卡调用 `/dashboard/my-summary`（我的报价数、待我审批、本月成交额）；推荐商品取 6 个在售商品，最近报价展示 5 条并可进入详情；新增纯 CSS 全息 3D 视觉与动效开关，低端设备或 `prefers-reduced-motion` 默认关闭；数据卡、推荐、最近报价各自独立三态与重试 | `npm run lint` 通过；`npm run test:unit` 16/16 通过；`npm run build` 通过；浏览器 admin 实测：欢迎语含\"系统管理员\"，数据卡 4 份/0 项/¥0.00，快捷入口 4 个，推荐商品 6 个，最近报价 4 条，动效按钮可开关，控制台无错误 |
 | T64 | 大屏视觉增强 | 前端 | 深色科技风增加 3D 环境光环与网格背景；注册统一 ECharts 主题 `smartquote-screen`；新增数字滚动组件用于 6 个指标；低端设备或减少动效时自动关闭 3D、数字滚动与图表动画，并提供\"动效开关\"；增加 5 分钟自动刷新与 ESC 退出全屏 | `npm run lint` 通过；`npm run build` 通过；浏览器实测：6 个指标与 3 个 ECharts 图正常，自动刷新提示可见，动效按钮可切换，全屏请求触发成功，页面无滚动条与重叠、控制台无错误；自动化环境全屏锁定，ESC 退出已实现但需用户手动复验 |
+| T50 | AI 服务骨架与云端客户端 | AI | 新增 `BaseAiClient`（连接 5s / 总 60s、失败重试 1 次、统一 50301/50401）、LLM/Embedding/Rerank 客户端；HS256 JWT 校验与 `require_permission`（按角色缓存权限码 60s）；对话按 IP 滑动窗口限流 20 次/分钟；Rerank 从兼容模式 Base URL 自动推导 DashScope 原生路径；密钥仅从环境变量读取；经用户确认新增 `pypdf`、`python-docx`、`cryptography` 三个纯 Python 小体积依赖 | `ruff`/`black` 通过；`pytest` 29/29 通过（新增 28 个用例，覆盖 JWT 过期/伪造、限流、客户端超时配置、流式行解析）；真实云端冒烟 chat/embeddings/rerank 均 200；无 Token 401、VIEWER 访问知识库 403 |
+| T51 | 知识库入库与 Qdrant | AI | 文档上传支持 PDF/Word/Markdown/TXT（`pypdf`/`python-docx`），按 500 字/80 重叠分块；商品库读取在售商品与阶梯价生成可检索文本；Qdrant 集合按 1024 维余弦自动创建，点 ID 回写 `ai_kb_chunk.qdrant_point_id`；状态 PENDING→INDEXING→READY/FAILED 并落 `error_msg`；支持单文档/全量重建、删除与 `scripts/init_kb.py` 初始化 | `pytest` 通过（解析、分块、商品文本排除成本价）；真实环境：商品库 6 分块 READY，上传 Markdown 文档后 1 分块 READY，删除后文档/分块/向量清理完成；Qdrant 集合与 60 条评测集初始化成功 |
+| T52 | 混合检索、RRF 与 Rerank | AI | dense Top20 + jieba/BM25 Top20 双路召回，RRF 融合后请求 Rerank Top5；向量路失败降级 BM25、Rerank 失败回退 RRF 顺序；增加 0.35 相关度阈值过滤无关结果，支撑“无匹配”回复；单测覆盖 RRF、去重、空结果与两路降级 | `pytest` 通过；真实知识库：有效查询 Top5 相关度 0.46–0.96，无关查询“需要咖啡机”返回空列表；“体能考核设备”输出 1003/1001/1004 |
+| T53 | LangGraph 编排与 SSE | AI | 编译 parse→clarify→retrieve→compose→validate 图，信息不足时追问并结束；compose 并行生成流式说明与结构化方案；SSE 输出 stage/delta/plan/error/done + 15s 心跳，整体 60s 超时；新增会话列表/详情、消息反馈与多轮历史；反馈点踩自动写入 bad case | `pytest` 通过；真实 SSE 冒烟：阶段序列完整、delta 累计非空、plan 含 conversationId/messageId、done 正常；会话详情与反馈接口 200，点踩生成 bad case；无匹配query返回“当前商品库无匹配项”且 plan 为空 |
+| T54 | AI 方案校验与价格回填 | AI | 方案只保留检索命中且未删除的 product_id；数量按 min/max 校正并给出说明；单价按阶梯价解析、金额 HALF_UP；超预算输出削减/替代建议；过滤模型编造的“当前方案超预算”说明；全量非法时回退规则推荐并标记 `ruleBased` | `pytest` 新增校验用例：未知商品过滤、数量校正、阶梯价、预算建议、虚假预算说明过滤、全量非法兜底；真实对话方案合计与明细一致（¥284,500 / ¥458,500） |
+| T55 | 评测集、评测脚本与 bad case | AI | 新增 60 条评测用例（明确型号/模糊需求/预算/组合/无匹配各 12 条）；`scripts/run_eval.py` 并发评测并写入 `ai_eval_run`；报告输出 Recall@5、MRR、平均耗时与分类明细；新增 bad case 分页与处理接口 | 真实全量评测：caseCount 60、Recall@5 0.881、MRR 0.900、平均 4637ms；分类：EXACT 1.000/1.000、FUZZY 0.958/1.000、BUDGET 0.944/0.917、COMBO 0.917/1.000、NO_MATCH 0.583/0.583；`GET /eval/report` 与 `POST /eval/run` 200 |
+| T56 | 智能选型与 AI 抽屉前端 | 前端 | 新增 `api/ai.ts`（SSE 解析、会话/反馈、知识库、评测）与智能选型页：分类树、关键词筛选、商品卡片、详情抽屉、阶梯价；AI 抽屉含五阶段进度、流式文字、含理由的方案表格、合计与建议、赞/踩；“加入报价”对 VIEWER 禁用，管理员点击后预填 `/quotations/new`；AI 不可用显示降级提示并保留关键词筛选 | `npm run lint` 通过；`npm run build`（含 vue-tsc）通过；headless Chrome 实测：6 个商品卡、AI 方案合计 ¥284,500、VIEWER 按钮 disabled、管理员加入报价跳转 `/quotations/new` 且预填 2 行、控制台无错误；阶段条横向单行不换字 |
+| T63 | 知识库页面 | 前端 | 新增知识库页面：状态筛选、分页、上传（PDF/Word/Markdown/TXT）、标题与来源类型、后台索引轮询、状态标签、分块数、失败原因、单文档/全量重建、删除确认；预留二期评测与 bad case 入口提示 | `npm run lint` 通过；`npm run build` 通过；headless Chrome 实测：知识库列表加载、上传 Markdown 后由“待索引”变为“可用”、冒烟文档删除成功、控制台无错误 |
 | T01 | 阅读原项目源码与 SQL | 调研 | 梳理原项目角色、订单、商品、导出逻辑 | 已输出原项目差异分析 |
 | T02 | 确认技术栈与部署约束 | 架构 | Java 业务 + Python AI、云端 API + Qdrant、2C4G | 用户已确认 |
 | T03 | 编写系统开发文档 | 文档 | 15 章开发设计文档 | `reference_files/docs/开发文档.md` |
