@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.api import chat, eval, kb
 from app.core.config import get_settings
+from app.core.errors import ApiException, fail
 from app.core.logging import setup_logging
 
 settings = get_settings()
@@ -40,11 +41,14 @@ async def health() -> dict[str, str]:
     }
 
 
+@app.exception_handler(ApiException)
+async def handle_api_exception(request: Request, exc: ApiException) -> JSONResponse:
+    """业务异常统一转换为 Result 结构。"""
+    return JSONResponse(status_code=exc.status_code, content=fail(exc.code, exc.message))
+
+
 @app.exception_handler(Exception)
 async def handle_unexpected_exception(request: Request, exc: Exception) -> JSONResponse:
     """统一异常响应，避免向前端暴露堆栈。"""
     logger.exception("未处理异常, path=%s", request.url.path)
-    return JSONResponse(
-        status_code=500,
-        content={"code": 50001, "msg": "AI 服务异常", "data": None, "traceId": ""},
-    )
+    return JSONResponse(status_code=500, content=fail(50001, "AI 服务异常"))

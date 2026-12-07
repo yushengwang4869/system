@@ -11,3 +11,10 @@ class AiChatRequest(CamelModel):
     conversation_id: int | None = None
     customer_id: int | None = None
     message: str = Field(min_length=1, max_length=2000)
+
+
+class FeedbackRequest(CamelModel):
+    """消息点赞/点踩。"""
+
+    feedback: int = Field(ge=-1, le=1)
+    reason: str | None = Field(default=None, max_length=255)
