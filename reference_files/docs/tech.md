@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.0（定稿候选） |
+| 文档版本 | v1.1 |
 | 编写日期 | 2026-12-04 |
 | 文档定位 | 技术实现与代码约束的唯一依据 |
 | 关联文档 | `spec.md`（产品行为）、`schema.md`（数据与接口）、`tasks.md`（任务）、`agent.md`（协作规则） |
@@ -637,9 +637,11 @@ cd frontend && npm run dev
 # 前端产物（服务器只托管 dist）
 cd frontend && npm ci && npm run build
 
-# 一键部署
+# 一键部署（八容器，含后端、AI 与前端 Nginx）
 cd docker && docker compose up -d --build
 ```
+
+2C4G 容器内存上限：MySQL 768m、Redis 192m、RabbitMQ 384m、MinIO 256m、Qdrant 384m、后端 576m、AI 768m、前端 64m，合计 3392m。应用端口由 `BACKEND_PORT` / `AI_PORT` / `FRONTEND_PORT` 覆盖；Nginx 配置位于 `frontend/nginx.conf`，SSE 已关闭代理缓冲。
 
 ### 11.3 环境变量
 
@@ -657,6 +659,8 @@ cd docker && docker compose up -d --build
 | `QDRANT_URL` / `QDRANT_COLLECTION` | AI | 向量库 |
 | `AI_DB_DSN` | AI | ai_* 表 |
 | `APPROVAL_REMIND_MINUTES` / `APPROVAL_TIMEOUT_MINUTES` | 后端 | 审批提醒/超时 |
+| `BACKEND_PORT` / `AI_PORT` / `FRONTEND_PORT` | Compose | 应用宿主机端口 |
+| `PIP_INDEX_URL` / `NPM_REGISTRY` | Docker 构建 | Python/Node 包镜像源 |
 
 规则：
 
@@ -693,3 +697,4 @@ cd docker && docker compose up -d --build
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |
 | v1.0 | 2026-12-04 | 首版定稿候选：锁定技术栈与版本、禁用项、目录、命名、组件/状态/接口/错误/测试规范 |
+| v1.1 | 2026-12-07 | T72/T73 同步八容器生产部署、2C4G 内存上限、Nginx SSE 反代及应用端口/构建镜像源配置 |
