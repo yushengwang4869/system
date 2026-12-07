@@ -62,6 +62,7 @@ public class DashboardService {
     private final DashboardMapper dashboardMapper;
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
+    private final DashboardAnchor dashboardAnchor;
 
     public OverviewVO overview(LocalDate start, LocalDate end) {
         DateRange range = resolveRange(start, end);
@@ -122,7 +123,7 @@ public class DashboardService {
     }
 
     private MySummaryVO buildMySummary(Long userId) {
-        LocalDateTime start = LocalDate.now().withDayOfMonth(1).atStartOfDay();
+        LocalDateTime start = dashboardAnchor.today().withDayOfMonth(1).atStartOfDay();
         LocalDateTime end = start.plusMonths(1);
         List<RecentQuotationVO> recent = dashboardMapper.selectRecentQuotations(userId);
 
@@ -135,7 +136,7 @@ public class DashboardService {
     }
 
     private TrendVO buildTrend(int months) {
-        YearMonth endMonth = YearMonth.now();
+        YearMonth endMonth = YearMonth.from(dashboardAnchor.today());
         YearMonth startMonth = endMonth.minusMonths(months - 1L);
         LocalDateTime start = startMonth.atDay(1).atStartOfDay();
         LocalDateTime end = endMonth.plusMonths(1).atDay(1).atStartOfDay();
@@ -220,7 +221,7 @@ public class DashboardService {
     }
 
     private DateRange resolveRange(LocalDate start, LocalDate end) {
-        LocalDate safeEnd = end == null ? LocalDate.now() : end;
+        LocalDate safeEnd = end == null ? dashboardAnchor.today() : end;
         LocalDate safeStart = start == null ? safeEnd.minusDays(DEFAULT_RANGE_DAYS - 1L) : start;
         if (safeStart.isAfter(safeEnd)) {
             throw new BizException(ErrorCode.PARAM_INVALID);

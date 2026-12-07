@@ -81,6 +81,9 @@ smartquote:
     # 审批提醒与超时延迟，ISO-8601 时长；测试可设为 PT1M 等分钟级
     remind-delay: ${APPROVAL_REMIND_DELAY:PT24H}
     timeout-delay: ${APPROVAL_TIMEOUT_DELAY:PT48H}
+  dashboard:
+    # 大屏统计基准日；留空则使用系统当前日期。演示环境固定为 2026-12-07
+    anchor-date: ${DASHBOARD_ANCHOR_DATE:2026-12-07}
 
 management:
   endpoints:

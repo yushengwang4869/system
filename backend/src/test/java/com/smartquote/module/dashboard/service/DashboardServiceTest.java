@@ -55,7 +55,8 @@ class DashboardServiceTest {
     @BeforeEach
     void setUp() {
         objectMapper = new ObjectMapper().findAndRegisterModules();
-        dashboardService = new DashboardService(dashboardMapper, stringRedisTemplate, objectMapper);
+        dashboardService = new DashboardService(dashboardMapper, stringRedisTemplate, objectMapper,
+                new DashboardAnchor(""));
         lenient().when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
     }
 
@@ -131,6 +132,17 @@ class DashboardServiceTest {
                 LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30));
 
         assertThat(overview.getQuoteAmount()).isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    void shouldUseConfiguredAnchorDateForDefaultRange() {
+        DashboardService anchored = new DashboardService(dashboardMapper, stringRedisTemplate, objectMapper,
+                new DashboardAnchor("2026-12-07"));
+
+        anchored.overview(null, null);
+
+        verify(valueOperations).set(eq("dashboard:overview:2026-11-08_2026-12-07"),
+                anyString(), eq(Duration.ofMinutes(5)));
     }
 
     @Test

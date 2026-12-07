@@ -68,8 +68,11 @@ let trendChart: echarts.ECharts | null = null
 let categoryChart: echarts.ECharts | null = null
 let rankingChart: echarts.ECharts | null = null
 
+// 大屏统计基准日，需与后端 smartquote.dashboard.anchor-date 保持一致
+const STATS_TODAY = '2026-12-07'
+
 const range = computed(() => {
-  const end = dayjs()
+  const end = dayjs(STATS_TODAY)
   if (preset.value === 'month') {
     return { start: end.startOf('month').format('YYYY-MM-DD'), end: end.format('YYYY-MM-DD') }
   }
