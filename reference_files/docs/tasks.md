@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.32 |
+| 文档版本 | v1.33 |
 | 更新日期 | 2026-12-07 |
 | 状态集合 | 待开始 / 进行中 / 已完成 / 待修复 |
 | 关联文档 | `spec.md`、`tech.md`、`schema.md`、`agent.md` |
@@ -42,6 +42,7 @@
 | T40 | 折扣策略与审批流 | 审批 | 新增审批实体/Mapper 与接口：`POST /quotations/{id}/submit-approval`、`GET /approvals/todo|done`、`POST /approvals/{taskId}/approve|reject`、`GET /approvals/flows/{flowId}`、`GET/PUT /discount-policies`；按申请人角色读取启用策略（缺省 0.950/0.800），折扣达自主阈值直接通过并锁定；低于二级阈值生成两级审批链；同角色优先非申请人，仅申请人的节点跳过，全部跳过时回落 ADMIN，仍只能是申请人返回 40902；末级通过后报价 APPROVED、锁定并生成 APPROVE 快照，驳回意见 trim 后至少 5 字；待办仅返回当前步骤且 flow PENDING | `mvn -B -ntp clean test` 210/210 通过（新增 28 个用例）；真实 MySQL/Redis 冒烟：SALES 提交折扣 0.75 报价生成两级链，MANAGER/ADMIN 依次通过后报价 APPROVED 且 lockedAt 非空，SALES 访问审批接口 403；测试数据已清理 |
 | T41 | RabbitMQ 延迟消息与通知 | 审批 | 新增 `x-delayed-message` 延迟交换机 `smartquote.delay`（`approval.remind`/`approval.timeout`）、业务队列与死信交换机 `smartquote.dlx`；延迟由 `APPROVAL_REMIND_DELAY`/`APPROVAL_TIMEOUT_DELAY` 配置（默认 PT24H/PT48H）；任务创建/推进时发送提醒与超时消息，消费端仅在任务 PENDING、flow PENDING 且为当前步骤时处理，超时置任务/流程/报价 TIMEOUT 并通知申请人；通知分页返回 unreadCount，支持单条/全部已读且仅限本人；MQ 发送失败不阻断审批主流程 | `mvn -B -ntp clean test` 210/210 通过（覆盖提醒幂等、超时幂等、未读数与已读）；真实 MySQL/Redis 冒烟通过通知未读数与已读接口、MQ exchange 缺失时审批主流程仍成功；自定义 RabbitMQ 镜像已内置 `delayed_message_exchange 3.13.0`，以 PT15S/PT30S 实测：提醒通知 20s 内可见、30s 后报价/流程/任务均 TIMEOUT 并通知申请人、非法消息重试耗尽后进入死信队列，全部通过 |
 | T42 | 订单转单与状态机 | 订单 | 新增 `POST /quotations/{id}/convert-order`、`GET /orders`、`GET /orders/{id}`、`PUT /orders/{id}/status`、`GET /orders/{id}/export`；仅 APPROVED 可转单且同一报价仅一个未取消订单，金额与明细取 ORDER 快照，报价置 CONVERTED 并写通知；状态机 PENDING→CONFIRMED/CANCELLED、CONFIRMED→SHIPPED/CANCELLED、SHIPPED→COMPLETED，终态不可变，非法流转 40902；SALES/CUSTOMER 仅本人订单，MANAGER/ADMIN/VIEWER 全部；导出 xlsx 中文文件名按 URL 编码 | `mvn -B -ntp clean test` 210/210 通过（新增转单与状态机用例）；真实 MySQL/Redis 冒烟：转单金额 169.50 与明细来自快照，重复转单 40902，非法与终态流转 40902，PENDING→CONFIRMED→SHIPPED→COMPLETED 正常，导出 200 且 Content-Disposition 含 UTF-8；测试数据已清理 |
+| T43 | 大屏聚合接口 | 大屏 | 新增 `dashboard` 模块与 5 个接口：`GET /dashboard/overview`（报价额、成交额、转化率、客单价、审批时效、AI 采纳率）、`/my-summary`、`/trend`、`/category-heat`、`/ranking`；口径与缓存 Key 写入 `schema.md` 9.7/6.6；大屏接口需 `dashboard:view`，个人看板仅要求登录；Redis 缓存 5 分钟，缓存读写异常时回源且不阻断；默认区间最近 30 天，trend 月份 1–24，ranking 1–50 | `mvn -B -ntp test` 224/224 通过（新增 14 个用例）；真实 MySQL/Redis 冒烟：构造 2030-01 数据得报价额 1500、成交额 500、转化率 1.0、客单价 500、审批时效 2.5h、AI 采纳率 0.5，品类占比 0.7333/0.2667，排行 650/3，个人看板 7 条报价与本月成交 150；overview 缓存 TTL=300 且二次请求命中；VIEWER 可看大屏，SALES 大屏 403、个人看板 200，无 Token 401；测试数据与缓存已清理 |
 | T01 | 阅读原项目源码与 SQL | 调研 | 梳理原项目角色、订单、商品、导出逻辑 | 已输出原项目差异分析 |
 | T02 | 确认技术栈与部署约束 | 架构 | Java 业务 + Python AI、云端 API + Qdrant、2C4G | 用户已确认 |
 | T03 | 编写系统开发文档 | 文档 | 15 章开发设计文档 | `reference_files/docs/开发文档.md` |

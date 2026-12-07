@@ -2,8 +2,8 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.3 |
-| 编写日期 | 2026-12-04 |
+| 文档版本 | v1.4 |
+| 编写日期 | 2026-12-07 |
 | 文档定位 | 数据库结构与接口的唯一依据 |
 | 关联文档 | `spec.md`（产品行为）、`tech.md`（技术规范）、`tasks.md`（任务）、`agent.md`（协作规则） |
 
@@ -757,6 +757,9 @@ erDiagram
 | `sys:dict:{type}` | 字典 | 30min |
 | `dashboard:overview:{range}` | 大屏核心指标 | 5min |
 | `dashboard:trend:{months}` | 趋势 | 5min |
+| `dashboard:my-summary:{userId}` | 个人看板 | 5min |
+| `dashboard:category:{range}` | 品类热力 | 5min |
+| `dashboard:ranking:{limit}` | 销售排行 | 5min |
 
 ### 6.7 数据保留
 
@@ -1065,6 +1068,22 @@ erDiagram
 | MVP | GET | `/dashboard/category-heat` | `start,end` | `CategoryHeatVO[]` | 40301 |
 | MVP | GET | `/dashboard/ranking` | `limit=10` | `RankingVO[]` | 40301 |
 | P2 | GET | `/screen/stream` | Header Token | SSE 事件 | 40101/50001 |
+
+指标口径（`start`/`end` 按自然日闭区间，未传时默认最近 30 天；`ranking` 统计全部已完成订单）：
+
+| 指标 | 口径 |
+| --- | --- |
+| `quoteAmount` | 区间内创建且未删除报价的 `final_amount` 之和 |
+| `dealAmount` | 区间内变为 `COMPLETED` 且未删除订单的 `total_amount` 之和（以 `updated_at` 为准） |
+| `conversionRate` | 区间内已完成订单数 / 区间内创建报价数，保留 4 位，最大 1 |
+| `avgCustomerValue` | `dealAmount` / 区间内已完成订单的去重客户数，保留 2 位 |
+| `avgApprovalHours` | 区间内 `APPROVED` 审批流的（`updated_at - created_at`）平均小时数，保留 2 位 |
+| `aiAdoptionRate` | 区间内创建、且负责人在同客户（或未绑定客户）下先有 AI 会话的报价数 / 区间内 AI 会话数，保留 4 位，最大 1 |
+| `categoryHeat.ratio` | 品类报价明细 `subtotal` 之和 / 全部品类之和 |
+| `mySummary.pendingApprovalCount` | 当前用户为审批人、任务与流程均为 `PENDING` 且处于当前步骤的任务数 |
+| `mySummary.monthDealAmount` | 当前用户本月完成订单的 `total_amount` 之和 |
+
+> 大屏接口要求 `dashboard:view`；`/dashboard/my-summary` 仅要求登录（40101）。
 
 ### 9.8 AI（12）
 
