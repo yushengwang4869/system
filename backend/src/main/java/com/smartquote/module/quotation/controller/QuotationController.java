@@ -6,6 +6,9 @@ import com.smartquote.common.result.Result;
 import com.smartquote.module.approval.dto.ApprovalActionReq;
 import com.smartquote.module.approval.service.ApprovalService;
 import com.smartquote.module.approval.vo.ApprovalFlowVO;
+import com.smartquote.module.order.dto.OrderConvertReq;
+import com.smartquote.module.order.service.OrderService;
+import com.smartquote.module.order.vo.OrderDetailVO;
 import com.smartquote.module.quotation.dto.QuotationItemSaveReq;
 import com.smartquote.module.quotation.dto.QuotationSaveReq;
 import com.smartquote.module.quotation.dto.ShareCreateReq;
@@ -51,6 +54,7 @@ public class QuotationController {
     private final QuotationExportService quotationExportService;
     private final QuotationShareService quotationShareService;
     private final ApprovalService approvalService;
+    private final OrderService orderService;
 
     @GetMapping
     public Result<PageResult<QuotationListItemVO>> page(
@@ -169,6 +173,14 @@ public class QuotationController {
     public Result<ApprovalFlowVO> submitApproval(@PathVariable Long id,
                                                  @Valid @RequestBody(required = false) ApprovalActionReq request) {
         return Result.ok(approvalService.submitApproval(id, request == null ? null : request.getComment()));
+    }
+
+    @PostMapping("/{id}/convert-order")
+    @RequirePermission("quotation:convert")
+    @OperLog(module = "报价管理", action = "转订单")
+    public Result<OrderDetailVO> convertOrder(@PathVariable Long id,
+                                              @Valid @RequestBody(required = false) OrderConvertReq request) {
+        return Result.ok(orderService.convert(id, request == null ? null : request.getRemark()));
     }
 
     @GetMapping("/{id}/export")
