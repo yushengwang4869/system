@@ -7,6 +7,7 @@ import { customerApi, type CustomerVO } from '@/api/customer'
 import { quotationApi, type QuotationDetail, type QuotationSaveReq } from '@/api/quotation'
 import PageState from '@/components/base/PageState.vue'
 import { usePermissionStore } from '@/stores/permission'
+import { consumeAiPlan } from '@/utils/aiPrefill'
 import { formatDateTime } from '@/utils/date'
 import { downloadBlob, parseFilename } from '@/utils/download'
 import { formatMoney } from '@/utils/money'
@@ -72,7 +73,8 @@ async function load(): Promise<void> {
       await applyDetail(await quotationApi.detail(quotationId.value))
     } else {
       detail.value = null
-      Object.assign(form, { title: '', customerId: undefined, discountRate: 1, taxRate: 0, validUntil: '', items: [] })
+      const aiItems = await consumeAiPlan()
+      Object.assign(form, { title: '', customerId: undefined, discountRate: 1, taxRate: 0, validUntil: '', items: aiItems })
       await nextTick()
       dirty.value = false
       ready.value = true

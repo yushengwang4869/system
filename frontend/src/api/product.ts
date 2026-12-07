@@ -29,8 +29,31 @@ export interface ProductDetailVO extends ProductVO {
   priceTiers: PriceTier[]
 }
 
+export interface CategoryVO {
+  id: number
+  parentId: number
+  name: string
+  sort: number
+  status: number
+  children: CategoryVO[]
+}
+
+export interface ProductQuery {
+  keyword?: string
+  categoryId?: number
+  status?: number
+  minPrice?: number
+  maxPrice?: number
+  page?: number
+  size?: number
+}
+
 export const productApi = {
-  page: (params: { keyword?: string; status?: number; page?: number; size?: number }) =>
+  page: (params: ProductQuery) =>
     requestData<PageResult<ProductVO>>({ url: '/products', method: 'get', params }),
   detail: (id: number) => requestData<ProductDetailVO>({ url: `/products/${id}`, method: 'get' })
+}
+
+export const categoryApi = {
+  tree: () => requestData<CategoryVO[]>({ url: '/categories', method: 'get' })
 }
