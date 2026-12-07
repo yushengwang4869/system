@@ -20,6 +20,7 @@ const submitting = ref(false)
 const captchaLoading = ref(false)
 const captchaKey = ref('')
 const captchaImage = ref('')
+const loginError = ref('')
 
 const form = reactive<LoginForm>({
   username: DEMO_ACCOUNT,
@@ -61,6 +62,7 @@ async function handleSubmit(): Promise<void> {
     return
   }
   submitting.value = true
+  loginError.value = ''
   try {
     await authStore.login({
       username: form.username,
@@ -71,13 +73,25 @@ async function handleSubmit(): Promise<void> {
     ElMessage.success('登录成功')
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/home'
     await router.replace(redirect)
-  } catch {
+  } catch (reason) {
     // 验证码一次性，登录失败后立即刷新
     form.captcha = ''
+    loginError.value = resolveLoginError(reason)
     await loadCaptcha()
   } finally {
     submitting.value = false
   }
+}
+
+function resolveLoginError(reason: unknown): string {
+  const error = reason as {
+    response?: { status?: number; data?: { msg?: string } }
+    message?: string
+  }
+  if (error.response?.data?.msg) {
+    return `${error.response.data.msg}（HTTP ${error.response.status ?? '-'}）`
+  }
+  return reason instanceof Error ? reason.message : '登录失败，请稍后重试'
 }
 
 onMounted(() => {
@@ -94,6 +108,15 @@ onMounted(() => {
     <p class="login__notice">
       该系统仅作展示，表单中为展示用账号，填写验证码后点击‘登录’按钮即可
     </p>
+
+    <el-alert
+      v-if="loginError"
+      class="login__error"
+      type="error"
+      :title="loginError"
+      :closable="false"
+      show-icon
+    />
 
     <el-form
       ref="formRef"
@@ -156,6 +179,10 @@ onMounted(() => {
   color: var(--sq-color-primary);
   font-size: 13px;
   line-height: 1.6;
+}
+
+.login__error {
+  margin-bottom: 16px;
 }
 
 .login__captcha {

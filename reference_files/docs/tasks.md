@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.33 |
+| 文档版本 | v1.34 |
 | 更新日期 | 2026-12-07 |
 | 状态集合 | 待开始 / 进行中 / 已完成 / 待修复 |
 | 关联文档 | `spec.md`、`tech.md`、`schema.md`、`agent.md` |
@@ -43,6 +43,7 @@
 | T41 | RabbitMQ 延迟消息与通知 | 审批 | 新增 `x-delayed-message` 延迟交换机 `smartquote.delay`（`approval.remind`/`approval.timeout`）、业务队列与死信交换机 `smartquote.dlx`；延迟由 `APPROVAL_REMIND_DELAY`/`APPROVAL_TIMEOUT_DELAY` 配置（默认 PT24H/PT48H）；任务创建/推进时发送提醒与超时消息，消费端仅在任务 PENDING、flow PENDING 且为当前步骤时处理，超时置任务/流程/报价 TIMEOUT 并通知申请人；通知分页返回 unreadCount，支持单条/全部已读且仅限本人；MQ 发送失败不阻断审批主流程 | `mvn -B -ntp clean test` 210/210 通过（覆盖提醒幂等、超时幂等、未读数与已读）；真实 MySQL/Redis 冒烟通过通知未读数与已读接口、MQ exchange 缺失时审批主流程仍成功；自定义 RabbitMQ 镜像已内置 `delayed_message_exchange 3.13.0`，以 PT15S/PT30S 实测：提醒通知 20s 内可见、30s 后报价/流程/任务均 TIMEOUT 并通知申请人、非法消息重试耗尽后进入死信队列，全部通过 |
 | T42 | 订单转单与状态机 | 订单 | 新增 `POST /quotations/{id}/convert-order`、`GET /orders`、`GET /orders/{id}`、`PUT /orders/{id}/status`、`GET /orders/{id}/export`；仅 APPROVED 可转单且同一报价仅一个未取消订单，金额与明细取 ORDER 快照，报价置 CONVERTED 并写通知；状态机 PENDING→CONFIRMED/CANCELLED、CONFIRMED→SHIPPED/CANCELLED、SHIPPED→COMPLETED，终态不可变，非法流转 40902；SALES/CUSTOMER 仅本人订单，MANAGER/ADMIN/VIEWER 全部；导出 xlsx 中文文件名按 URL 编码 | `mvn -B -ntp clean test` 210/210 通过（新增转单与状态机用例）；真实 MySQL/Redis 冒烟：转单金额 169.50 与明细来自快照，重复转单 40902，非法与终态流转 40902，PENDING→CONFIRMED→SHIPPED→COMPLETED 正常，导出 200 且 Content-Disposition 含 UTF-8；测试数据已清理 |
 | T43 | 大屏聚合接口 | 大屏 | 新增 `dashboard` 模块与 5 个接口：`GET /dashboard/overview`（报价额、成交额、转化率、客单价、审批时效、AI 采纳率）、`/my-summary`、`/trend`、`/category-heat`、`/ranking`；口径与缓存 Key 写入 `schema.md` 9.7/6.6；大屏接口需 `dashboard:view`，个人看板仅要求登录；Redis 缓存 5 分钟，缓存读写异常时回源且不阻断；默认区间最近 30 天，trend 月份 1–24，ranking 1–50 | `mvn -B -ntp test` 224/224 通过（新增 14 个用例）；真实 MySQL/Redis 冒烟：构造 2030-01 数据得报价额 1500、成交额 500、转化率 1.0、客单价 500、审批时效 2.5h、AI 采纳率 0.5，品类占比 0.7333/0.2667，排行 650/3，个人看板 7 条报价与本月成交 150；overview 缓存 TTL=300 且二次请求命中；VIEWER 可看大屏，SALES 大屏 403、个人看板 200，无 Token 401；测试数据与缓存已清理 |
+| T44 | 审批中心、订单与大屏前端 | 前端 | 新增 `api/approval.ts`、`api/order.ts`、`api/dashboard.ts`；审批中心支持待办/已办分页、通过/驳回弹窗（驳回意见≥5 字）与审批时间线抽屉；订单页支持状态/客户/日期筛选、详情与明细、状态时间线、导出，确认/发货/完成/取消按钮按当前状态与 `order:update` 权限禁用；大屏页展示 6 个指标卡、12 个月趋势、品类热力、销售排行，ECharts 自适应，支持区间切换、刷新、全屏与返回；修复登录页错误只弹 toast 的问题，改为表单上方持久展示；修复后端 CORS 仅允许 `localhost:5173` 导致 `127.0.0.1:5173` 登录 403 的问题 | `npm run lint` 通过；`npm run test:unit` 16/16 通过；`npm run build`（含 vue-tsc）通过；`mvn -B -ntp test` 224/224 通过；浏览器 admin 实测：待办出现 T44-UI-Q1 且时间线含第 1 步/待审批，订单 O20261110000001 详情中确认/完成按钮禁用、发货/取消可用，大屏 1080P 无滚动条与重叠、2K 同一桌面断点等比撑满，5 个接口均 200；验证数据已清理 |
 | T01 | 阅读原项目源码与 SQL | 调研 | 梳理原项目角色、订单、商品、导出逻辑 | 已输出原项目差异分析 |
 | T02 | 确认技术栈与部署约束 | 架构 | Java 业务 + Python AI、云端 API + Qdrant、2C4G | 用户已确认 |
 | T03 | 编写系统开发文档 | 文档 | 15 章开发设计文档 | `reference_files/docs/开发文档.md` |

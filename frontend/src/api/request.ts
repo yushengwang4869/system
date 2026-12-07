@@ -58,7 +58,9 @@ http.interceptors.response.use(
         }
       }
     } else if (status === 403) {
-      ElMessage.error('无权限访问')
+      const method = (error.config?.method ?? 'get').toUpperCase()
+      const path = error.config?.url ?? ''
+      ElMessage.error(`${body?.msg || '无权限访问'}（${method} ${path}）`)
     } else if (status === 429) {
       ElMessage.error('请求过于频繁，请稍后再试')
     } else if (status && status >= 500) {
