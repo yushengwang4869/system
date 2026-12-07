@@ -3,6 +3,9 @@ package com.smartquote.module.quotation.controller;
 import com.smartquote.common.log.OperLog;
 import com.smartquote.common.result.PageResult;
 import com.smartquote.common.result.Result;
+import com.smartquote.module.approval.dto.ApprovalActionReq;
+import com.smartquote.module.approval.service.ApprovalService;
+import com.smartquote.module.approval.vo.ApprovalFlowVO;
 import com.smartquote.module.quotation.dto.QuotationItemSaveReq;
 import com.smartquote.module.quotation.dto.QuotationSaveReq;
 import com.smartquote.module.quotation.dto.ShareCreateReq;
@@ -47,6 +50,7 @@ public class QuotationController {
     private final QuotationService quotationService;
     private final QuotationExportService quotationExportService;
     private final QuotationShareService quotationShareService;
+    private final ApprovalService approvalService;
 
     @GetMapping
     public Result<PageResult<QuotationListItemVO>> page(
@@ -157,6 +161,14 @@ public class QuotationController {
     public Result<ShareVO> share(@PathVariable Long id,
                                  @Valid @RequestBody(required = false) ShareCreateReq request) {
         return Result.ok(quotationShareService.create(id, request));
+    }
+
+    @PostMapping("/{id}/submit-approval")
+    @RequirePermission("quotation:submit")
+    @OperLog(module = "报价管理", action = "提交审批")
+    public Result<ApprovalFlowVO> submitApproval(@PathVariable Long id,
+                                                 @Valid @RequestBody(required = false) ApprovalActionReq request) {
+        return Result.ok(approvalService.submitApproval(id, request == null ? null : request.getComment()));
     }
 
     @GetMapping("/{id}/export")
