@@ -17,5 +17,6 @@ python-docx==1.2.0
 python-multipart==0.0.12
 pytest==8.3.4
 pytest-asyncio==0.24.0
+pytest-cov==6.0.0
 ruff==0.6.9
 black==24.8.0
