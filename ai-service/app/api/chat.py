@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 
 from app.core.errors import ok
 from app.core.rate_limit import check_chat_rate
-from app.core.security import UserContext, require_permission
+from app.core.security import UserContext, require_permission, require_write_permission
 from app.schemas.chat import AiChatRequest, FeedbackRequest
 from app.services.chat_service import chat_service
 
@@ -61,7 +61,7 @@ async def conversation_detail(
 async def feedback(
     message_id: int,
     payload: FeedbackRequest,
-    user: UserContext = Depends(require_permission("ai:chat")),
+    user: UserContext = Depends(require_write_permission("ai:chat")),
 ) -> dict:
     """点赞或点踩，点踩进入 bad case。"""
     await asyncio.to_thread(

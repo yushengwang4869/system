@@ -305,19 +305,12 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-let refreshTimer: ReturnType<typeof setInterval> | undefined
-
 onMounted(async () => {
   await nextTick()
   initCharts()
   window.addEventListener('resize', resizeCharts)
   document.addEventListener('fullscreenchange', onFullscreenChange)
   document.addEventListener('keydown', onKeydown)
-  refreshTimer = setInterval(() => {
-    if (!loading.value) {
-      void load()
-    }
-  }, 5 * 60 * 1000)
   void load()
 })
 
@@ -325,7 +318,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', resizeCharts)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   document.removeEventListener('keydown', onKeydown)
-  if (refreshTimer) clearInterval(refreshTimer)
   trendChart?.dispose()
   categoryChart?.dispose()
   rankingChart?.dispose()
@@ -343,7 +335,7 @@ onBeforeUnmount(() => {
     <header class="screen__header">
       <div>
         <h1>智选报价云 · 经营大屏</h1>
-        <p>{{ rangeText }} · 数据更新于 {{ updatedAt || '—' }} · 每 5 分钟自动刷新</p>
+        <p>{{ rangeText }} · 数据更新于 {{ updatedAt || '—' }} · 点击刷新获取最新数据</p>
       </div>
       <div class="screen__controls">
         <select v-model="preset" class="screen__select" @change="load">

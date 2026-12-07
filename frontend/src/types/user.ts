@@ -1,4 +1,4 @@
-export type RoleCode = 'CUSTOMER' | 'SALES' | 'MANAGER' | 'ADMIN' | 'VIEWER'
+export type RoleCode = 'CUSTOMER' | 'SALES' | 'MANAGER' | 'ADMIN' | 'VIEWER' | 'OBSERVER'
 
 export interface UserInfo {
   id: number

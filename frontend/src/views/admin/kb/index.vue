@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type UploadFile } from 'element-plus'
 
 import { kbApi, type KbDoc } from '@/api/ai'
 import PageState from '@/components/base/PageState.vue'
+import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/date'
+
+const authStore = useAuthStore()
+const isReadOnly = computed(() => authStore.user?.roleCode === 'OBSERVER')
 
 const STATUS: Record<string, { label: string; type: 'info' | 'warning' | 'success' | 'danger' }> = {
   PENDING: { label: '待索引', type: 'info' },
@@ -137,8 +141,8 @@ onBeforeUnmount(stopPolling)
       </div>
       <div class="kb-page__actions">
         <el-button @click="load">刷新</el-button>
-        <el-button @click="rebuild()">重建全部索引</el-button>
-        <el-button type="primary" @click="uploadVisible = true">上传文档</el-button>
+        <el-button v-if="!isReadOnly" @click="rebuild()">重建全部索引</el-button>
+        <el-button v-if="!isReadOnly" type="primary" @click="uploadVisible = true">上传文档</el-button>
       </div>
     </div>
 
@@ -186,8 +190,8 @@ onBeforeUnmount(stopPolling)
         </el-table-column>
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="rebuild(row)">重建</el-button>
-            <el-button link type="danger" @click="remove(row)">删除</el-button>
+            <el-button v-if="!isReadOnly" link type="primary" @click="rebuild(row)">重建</el-button>
+            <el-button v-if="!isReadOnly" link type="danger" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

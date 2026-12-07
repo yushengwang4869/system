@@ -14,6 +14,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.HandlerInterceptor;
 
+import java.util.Set;
+
 /**
  * JWT 登录拦截器，仅拦截 /api/v1/**，白名单在 WebMvcConfig 中配置。
  */
@@ -22,6 +24,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 public class AuthInterceptor implements HandlerInterceptor {
 
     private static final String BEARER_PREFIX = "Bearer ";
+    private static final Set<String> READ_ONLY_ROLES = Set.of("OBSERVER");
+    private static final String LOGOUT_PATH = "/api/v1/auth/logout";
 
     private final JwtUtil jwtUtil;
     private final StringRedisTemplate stringRedisTemplate;
@@ -41,11 +45,23 @@ public class AuthInterceptor implements HandlerInterceptor {
                     .hasKey(CacheKeyConstants.AUTH_TOKEN_BLACKLIST + payload.jti()))) {
                 throw new BizException(ErrorCode.UNAUTHORIZED);
             }
+            if (READ_ONLY_ROLES.contains(payload.role()) && !isReadOnlyRequest(request)) {
+                throw new BizException(ErrorCode.FORBIDDEN);
+            }
             UserContext.set(payload);
             return true;
         } catch (JwtException | IllegalArgumentException ex) {
             throw new BizException(ErrorCode.UNAUTHORIZED);
         }
+    }
+
+    private boolean isReadOnlyRequest(HttpServletRequest request) {
+        String method = request.getMethod();
+        if (HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method)
+                || HttpMethod.OPTIONS.matches(method)) {
+            return true;
+        }
+        return LOGOUT_PATH.equals(request.getRequestURI());
     }
 
     @Override

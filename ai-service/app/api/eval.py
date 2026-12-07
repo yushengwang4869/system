@@ -7,7 +7,7 @@ import asyncio
 from fastapi import APIRouter, Body, Depends
 
 from app.core.errors import ApiException, ok
-from app.core.security import UserContext, require_permission
+from app.core.security import UserContext, require_permission, require_write_permission
 from app.repository import conversation_repository
 from app.schemas.eval import BadCaseUpdateRequest, EvalRunRequest
 from app.services.eval_service import eval_service
@@ -24,7 +24,7 @@ async def report(_: UserContext = Depends(require_permission("ai:eval"))) -> dic
 @router.post("/eval/run")
 async def run_eval(
     payload: EvalRunRequest | None = Body(default=None),
-    _: UserContext = Depends(require_permission("ai:eval")),
+    _: UserContext = Depends(require_write_permission("ai:eval")),
 ) -> dict:
     """执行评测集，返回逐条结果与聚合报告。"""
     case_ids = payload.case_ids if payload else None
@@ -59,7 +59,7 @@ async def list_bad_cases(
 async def update_bad_case(
     bad_case_id: int,
     payload: BadCaseUpdateRequest,
-    user: UserContext = Depends(require_permission("ai:badcase")),
+    user: UserContext = Depends(require_write_permission("ai:badcase")),
 ) -> dict:
     """更新 bad case 状态与处理结果。"""
     existing = await asyncio.to_thread(conversation_repository.get_bad_case, bad_case_id)

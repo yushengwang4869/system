@@ -19,6 +19,7 @@ from app.core.config import get_settings
 from app.core.errors import ApiException
 
 TOKEN_PREFIX = "Bearer "
+READ_ONLY_ROLES = {"OBSERVER"}
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,17 @@ def require_permission(code: str):
     def checker(user: UserContext = Depends(get_current_user)) -> UserContext:
         if code not in permission_cache.get(user.role):
             raise ApiException(403, 40301, "无权限访问")
+        return user
+
+    return checker
+
+
+def require_write_permission(code: str):
+    """只读角色只允许查询，写接口统一拒绝。"""
+
+    def checker(user: UserContext = Depends(require_permission(code))) -> UserContext:
+        if user.role in READ_ONLY_ROLES:
+            raise ApiException(403, 40301, "只读账号无写权限")
         return user
 
     return checker

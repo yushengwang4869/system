@@ -12,12 +12,15 @@ import {
   type SysUserVO
 } from '@/api/system'
 import PageState from '@/components/base/PageState.vue'
+import { useAuthStore } from '@/stores/auth'
 import { usePermissionStore } from '@/stores/permission'
 import { formatDateTime } from '@/utils/date'
 
+const authStore = useAuthStore()
 const permissionStore = usePermissionStore()
 const canRole = computed(() => permissionStore.hasPermission('system:role'))
 const canLog = computed(() => permissionStore.hasPermission('system:log'))
+const isReadOnly = computed(() => authStore.user?.roleCode === 'OBSERVER')
 
 const activeTab = ref('users')
 
@@ -293,7 +296,13 @@ onMounted(() => {
           </el-select>
           <el-button type="primary" @click="searchUsers">查询</el-button>
           <el-button @click="resetUserFilters">重置</el-button>
-          <el-button class="system-page__add" type="primary" plain @click="openCreate">新增用户</el-button>
+          <el-button
+            v-if="!isReadOnly"
+            class="system-page__add"
+            type="primary"
+            plain
+            @click="openCreate"
+          >新增用户</el-button>
         </div>
 
         <PageState
@@ -322,7 +331,7 @@ onMounted(() => {
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="180" fixed="right">
+            <el-table-column v-if="!isReadOnly" label="操作" width="180" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
                 <el-button link type="primary" @click="resetPassword(row)">重置密码</el-button>

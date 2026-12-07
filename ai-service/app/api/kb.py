@@ -7,7 +7,7 @@ import asyncio
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, UploadFile
 
 from app.core.errors import ApiException, ok
-from app.core.security import UserContext, require_permission
+from app.core.security import UserContext, require_permission, require_write_permission
 from app.schemas.kb import KbRebuildRequest
 from app.services.kb_service import kb_service
 
@@ -35,7 +35,7 @@ async def upload_doc(
     file: UploadFile = File(...),
     title: str = Form(default=""),
     source_type: str = Form(default="MANUAL", alias="sourceType"),
-    user: UserContext = Depends(require_permission("ai:kb")),
+    user: UserContext = Depends(require_write_permission("ai:kb")),
 ) -> dict:
     """上传文档并异步建立索引。"""
     if source_type not in ALLOWED_SOURCE_TYPES:
@@ -51,7 +51,7 @@ async def upload_doc(
 @router.delete("/docs/{doc_id}")
 async def delete_doc(
     doc_id: int,
-    _: UserContext = Depends(require_permission("ai:kb")),
+    _: UserContext = Depends(require_write_permission("ai:kb")),
 ) -> dict:
     """删除文档、分块与向量。"""
     try:
@@ -65,7 +65,7 @@ async def delete_doc(
 async def rebuild(
     background: BackgroundTasks,
     payload: KbRebuildRequest | None = Body(default=None),
-    user: UserContext = Depends(require_permission("ai:kb")),
+    user: UserContext = Depends(require_write_permission("ai:kb")),
 ) -> dict:
     """重建单个文档或全量知识库。"""
     doc_id = payload.doc_id if payload else None
