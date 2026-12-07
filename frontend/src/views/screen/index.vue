@@ -11,9 +11,35 @@ import {
   type DashboardTrend,
   type Ranking
 } from '@/api/dashboard'
+import RollingNumber from '@/components/base/RollingNumber.vue'
 import { formatDateTime } from '@/utils/date'
+import { isLowEndDevice } from '@/utils/device'
 
 type Preset = '30' | 'month' | '90'
+
+const SCREEN_THEME = 'smartquote-screen'
+
+echarts.registerTheme(SCREEN_THEME, {
+  color: ['#38bdf8', '#f59e0b', '#a78bfa', '#34d399', '#f472b6', '#60a5fa'],
+  backgroundColor: 'transparent',
+  textStyle: { color: '#bfdbfe' },
+  legend: { textStyle: { color: '#bfdbfe' } },
+  tooltip: {
+    backgroundColor: 'rgba(7, 18, 37, 0.92)',
+    borderColor: 'rgba(56, 189, 248, 0.35)',
+    textStyle: { color: '#dbeafe' }
+  },
+  categoryAxis: {
+    axisLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.35)' } },
+    axisLabel: { color: '#93c5fd' },
+    splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)' } }
+  },
+  valueAxis: {
+    axisLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.35)' } },
+    axisLabel: { color: '#93c5fd' },
+    splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)' } }
+  }
+})
 
 const EMPTY_OVERVIEW: DashboardOverview = {
   quoteAmount: 0,
@@ -33,6 +59,7 @@ const ranking = ref<Ranking[]>([])
 const loading = ref(false)
 const error = ref('')
 const updatedAt = ref('')
+const animationsEnabled = ref(!isLowEndDevice())
 
 const trendRef = ref<HTMLDivElement>()
 const categoryRef = ref<HTMLDivElement>()
@@ -53,12 +80,42 @@ const range = computed(() => {
 const rangeText = computed(() => `${range.value.start} ~ ${range.value.end}`)
 
 const metrics = computed(() => [
-  { label: '报价总额', value: `¥${compactMoney(overview.value.quoteAmount)}`, accent: 'blue' },
-  { label: '成交金额', value: `¥${compactMoney(overview.value.dealAmount)}`, accent: 'amber' },
-  { label: '报价转化率', value: percent(overview.value.conversionRate), accent: 'violet' },
-  { label: '平均客单价', value: `¥${compactMoney(overview.value.avgCustomerValue)}`, accent: 'green' },
-  { label: '审批平均时效', value: `${overview.value.avgApprovalHours.toFixed(2)} h`, accent: 'cyan' },
-  { label: 'AI 方案采纳率', value: percent(overview.value.aiAdoptionRate), accent: 'pink' }
+  {
+    label: '报价总额',
+    value: overview.value.quoteAmount,
+    formatter: (value: number) => `¥${compactMoney(value)}`,
+    accent: 'blue'
+  },
+  {
+    label: '成交金额',
+    value: overview.value.dealAmount,
+    formatter: (value: number) => `¥${compactMoney(value)}`,
+    accent: 'amber'
+  },
+  {
+    label: '报价转化率',
+    value: overview.value.conversionRate,
+    formatter: percent,
+    accent: 'violet'
+  },
+  {
+    label: '平均客单价',
+    value: overview.value.avgCustomerValue,
+    formatter: (value: number) => `¥${compactMoney(value)}`,
+    accent: 'green'
+  },
+  {
+    label: '审批平均时效',
+    value: overview.value.avgApprovalHours,
+    formatter: (value: number) => `${value.toFixed(2)} h`,
+    accent: 'cyan'
+  },
+  {
+    label: 'AI 方案采纳率',
+    value: overview.value.aiAdoptionRate,
+    formatter: percent,
+    accent: 'pink'
+  }
 ])
 
 function compactMoney(value: number): string {
@@ -98,14 +155,15 @@ async function load(): Promise<void> {
 }
 
 function initCharts(): void {
-  if (trendRef.value) trendChart = echarts.init(trendRef.value)
-  if (categoryRef.value) categoryChart = echarts.init(categoryRef.value)
-  if (rankingRef.value) rankingChart = echarts.init(rankingRef.value)
+  if (trendRef.value) trendChart = echarts.init(trendRef.value, SCREEN_THEME)
+  if (categoryRef.value) categoryChart = echarts.init(categoryRef.value, SCREEN_THEME)
+  if (rankingRef.value) rankingChart = echarts.init(rankingRef.value, SCREEN_THEME)
 }
 
 function renderCharts(): void {
   if (!trendChart || !categoryChart || !rankingChart) return
   trendChart.setOption({
+    animation: animationsEnabled.value,
     backgroundColor: 'transparent',
     color: ['#38bdf8', '#f59e0b'],
     tooltip: { trigger: 'axis' },
@@ -159,6 +217,7 @@ function renderCharts(): void {
   }, true)
 
   categoryChart.setOption({
+    animation: animationsEnabled.value,
     backgroundColor: 'transparent',
     color: ['#38bdf8', '#a78bfa', '#f59e0b', '#34d399', '#f472b6', '#60a5fa'],
     tooltip: {
@@ -179,6 +238,7 @@ function renderCharts(): void {
 
   const rankingRows = [...ranking.value].reverse()
   rankingChart.setOption({
+    animation: animationsEnabled.value,
     backgroundColor: 'transparent',
     grid: { left: 12, right: 48, top: 12, bottom: 8, containLabel: true },
     tooltip: { trigger: 'axis', valueFormatter: (value: number) => `¥${compactMoney(value)}` },
@@ -234,17 +294,38 @@ function onFullscreenChange(): void {
   setTimeout(resizeCharts, 120)
 }
 
+function toggleAnimations(): void {
+  animationsEnabled.value = !animationsEnabled.value
+  renderCharts()
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && document.fullscreenElement) {
+    void document.exitFullscreen()
+  }
+}
+
+let refreshTimer: ReturnType<typeof setInterval> | undefined
+
 onMounted(async () => {
   await nextTick()
   initCharts()
   window.addEventListener('resize', resizeCharts)
   document.addEventListener('fullscreenchange', onFullscreenChange)
+  document.addEventListener('keydown', onKeydown)
+  refreshTimer = setInterval(() => {
+    if (!loading.value) {
+      void load()
+    }
+  }, 5 * 60 * 1000)
   void load()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', resizeCharts)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
+  document.removeEventListener('keydown', onKeydown)
+  if (refreshTimer) clearInterval(refreshTimer)
   trendChart?.dispose()
   categoryChart?.dispose()
   rankingChart?.dispose()
@@ -253,10 +334,16 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="screen">
+    <div class="screen__ambient" :class="{ 'is-paused': !animationsEnabled }" aria-hidden="true">
+      <span class="ambient__ring ambient__ring--a" />
+      <span class="ambient__ring ambient__ring--b" />
+      <span class="ambient__grid" />
+    </div>
+
     <header class="screen__header">
       <div>
         <h1>智选报价云 · 经营大屏</h1>
-        <p>{{ rangeText }} · 数据更新于 {{ updatedAt || '—' }}</p>
+        <p>{{ rangeText }} · 数据更新于 {{ updatedAt || '—' }} · 每 5 分钟自动刷新</p>
       </div>
       <div class="screen__controls">
         <select v-model="preset" class="screen__select" @change="load">
@@ -265,6 +352,9 @@ onBeforeUnmount(() => {
           <option value="90">近 90 天</option>
         </select>
         <button type="button" class="screen__btn" @click="load">刷新</button>
+        <button type="button" class="screen__btn" @click="toggleAnimations">
+          动效{{ animationsEnabled ? '开' : '关' }}
+        </button>
         <button type="button" class="screen__btn" @click="toggleFullscreen">全屏</button>
         <button type="button" class="screen__btn" @click="router.push('/home')">返回</button>
       </div>
@@ -274,7 +364,13 @@ onBeforeUnmount(() => {
       <section class="screen__metrics">
         <article v-for="item in metrics" :key="item.label" class="metric" :class="`metric--${item.accent}`">
           <span class="metric__label">{{ item.label }}</span>
-          <strong class="metric__value">{{ item.value }}</strong>
+          <strong class="metric__value">
+            <RollingNumber
+              :value="item.value"
+              :animate="animationsEnabled"
+              :formatter="item.formatter"
+            />
+          </strong>
         </article>
       </section>
 
@@ -306,6 +402,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .screen {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -320,7 +417,56 @@ onBeforeUnmount(() => {
   font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
 }
 
+.screen__ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ambient__ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(72vw, 1100px);
+  aspect-ratio: 1;
+  border: 1px solid rgba(56, 189, 248, 0.14);
+  border-radius: 50%;
+  transform: translate(-50%, -50%) rotateX(72deg);
+  animation: ambient-spin 32s linear infinite;
+}
+
+.ambient__ring--b {
+  width: min(48vw, 760px);
+  border-color: rgba(251, 191, 36, 0.12);
+  animation-duration: 24s;
+  animation-direction: reverse;
+}
+
+.ambient__grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(56, 189, 248, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.07) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(circle at 50% 42%, #000 0%, transparent 72%);
+  opacity: 0.5;
+}
+
+.screen__ambient.is-paused .ambient__ring {
+  animation: none;
+}
+
+@keyframes ambient-spin {
+  from { rotate: 0deg; }
+  to { rotate: 360deg; }
+}
+
 .screen__header {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -372,6 +518,8 @@ onBeforeUnmount(() => {
 }
 
 .screen__body {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -501,6 +649,12 @@ onBeforeUnmount(() => {
   background: rgba(4, 10, 22, 0.72);
   backdrop-filter: blur(2px);
   font-size: 15px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient__ring {
+    animation: none !important;
+  }
 }
 
 @media (max-width: 1280px) {

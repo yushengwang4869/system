@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.34 |
+| 文档版本 | v1.35 |
 | 更新日期 | 2026-12-07 |
 | 状态集合 | 待开始 / 进行中 / 已完成 / 待修复 |
 | 关联文档 | `spec.md`、`tech.md`、`schema.md`、`agent.md` |
@@ -44,6 +44,8 @@
 | T42 | 订单转单与状态机 | 订单 | 新增 `POST /quotations/{id}/convert-order`、`GET /orders`、`GET /orders/{id}`、`PUT /orders/{id}/status`、`GET /orders/{id}/export`；仅 APPROVED 可转单且同一报价仅一个未取消订单，金额与明细取 ORDER 快照，报价置 CONVERTED 并写通知；状态机 PENDING→CONFIRMED/CANCELLED、CONFIRMED→SHIPPED/CANCELLED、SHIPPED→COMPLETED，终态不可变，非法流转 40902；SALES/CUSTOMER 仅本人订单，MANAGER/ADMIN/VIEWER 全部；导出 xlsx 中文文件名按 URL 编码 | `mvn -B -ntp clean test` 210/210 通过（新增转单与状态机用例）；真实 MySQL/Redis 冒烟：转单金额 169.50 与明细来自快照，重复转单 40902，非法与终态流转 40902，PENDING→CONFIRMED→SHIPPED→COMPLETED 正常，导出 200 且 Content-Disposition 含 UTF-8；测试数据已清理 |
 | T43 | 大屏聚合接口 | 大屏 | 新增 `dashboard` 模块与 5 个接口：`GET /dashboard/overview`（报价额、成交额、转化率、客单价、审批时效、AI 采纳率）、`/my-summary`、`/trend`、`/category-heat`、`/ranking`；口径与缓存 Key 写入 `schema.md` 9.7/6.6；大屏接口需 `dashboard:view`，个人看板仅要求登录；Redis 缓存 5 分钟，缓存读写异常时回源且不阻断；默认区间最近 30 天，trend 月份 1–24，ranking 1–50 | `mvn -B -ntp test` 224/224 通过（新增 14 个用例）；真实 MySQL/Redis 冒烟：构造 2030-01 数据得报价额 1500、成交额 500、转化率 1.0、客单价 500、审批时效 2.5h、AI 采纳率 0.5，品类占比 0.7333/0.2667，排行 650/3，个人看板 7 条报价与本月成交 150；overview 缓存 TTL=300 且二次请求命中；VIEWER 可看大屏，SALES 大屏 403、个人看板 200，无 Token 401；测试数据与缓存已清理 |
 | T44 | 审批中心、订单与大屏前端 | 前端 | 新增 `api/approval.ts`、`api/order.ts`、`api/dashboard.ts`；审批中心支持待办/已办分页、通过/驳回弹窗（驳回意见≥5 字）与审批时间线抽屉；订单页支持状态/客户/日期筛选、详情与明细、状态时间线、导出，确认/发货/完成/取消按钮按当前状态与 `order:update` 权限禁用；大屏页展示 6 个指标卡、12 个月趋势、品类热力、销售排行，ECharts 自适应，支持区间切换、刷新、全屏与返回；修复登录页错误只弹 toast 的问题，改为表单上方持久展示；修复后端 CORS 仅允许 `localhost:5173` 导致 `127.0.0.1:5173` 登录 403 的问题 | `npm run lint` 通过；`npm run test:unit` 16/16 通过；`npm run build`（含 vue-tsc）通过；`mvn -B -ntp test` 224/224 通过；浏览器 admin 实测：待办出现 T44-UI-Q1 且时间线含第 1 步/待审批，订单 O20261110000001 详情中确认/完成按钮禁用、发货/取消可用，大屏 1080P 无滚动条与重叠、2K 同一桌面断点等比撑满，5 个接口均 200；验证数据已清理 |
+| T61 | 首页与个人看板 | 前端 | 欢迎区展示姓名、角色与日期；快捷入口按权限码渲染（AI 选型/新建报价/待办审批/商品浏览，待办带数量角标）；3 个数据卡调用 `/dashboard/my-summary`（我的报价数、待我审批、本月成交额）；推荐商品取 6 个在售商品，最近报价展示 5 条并可进入详情；新增纯 CSS 全息 3D 视觉与动效开关，低端设备或 `prefers-reduced-motion` 默认关闭；数据卡、推荐、最近报价各自独立三态与重试 | `npm run lint` 通过；`npm run test:unit` 16/16 通过；`npm run build` 通过；浏览器 admin 实测：欢迎语含\"系统管理员\"，数据卡 4 份/0 项/¥0.00，快捷入口 4 个，推荐商品 6 个，最近报价 4 条，动效按钮可开关，控制台无错误 |
+| T64 | 大屏视觉增强 | 前端 | 深色科技风增加 3D 环境光环与网格背景；注册统一 ECharts 主题 `smartquote-screen`；新增数字滚动组件用于 6 个指标；低端设备或减少动效时自动关闭 3D、数字滚动与图表动画，并提供\"动效开关\"；增加 5 分钟自动刷新与 ESC 退出全屏 | `npm run lint` 通过；`npm run build` 通过；浏览器实测：6 个指标与 3 个 ECharts 图正常，自动刷新提示可见，动效按钮可切换，全屏请求触发成功，页面无滚动条与重叠、控制台无错误；自动化环境全屏锁定，ESC 退出已实现但需用户手动复验 |
 | T01 | 阅读原项目源码与 SQL | 调研 | 梳理原项目角色、订单、商品、导出逻辑 | 已输出原项目差异分析 |
 | T02 | 确认技术栈与部署约束 | 架构 | Java 业务 + Python AI、云端 API + Qdrant、2C4G | 用户已确认 |
 | T03 | 编写系统开发文档 | 文档 | 15 章开发设计文档 | `reference_files/docs/开发文档.md` |
@@ -122,10 +124,8 @@
 
 | ID | 任务 | 模块 | 优先级 | 依赖 | 验收标准 |
 | --- | --- | --- | --- | --- | --- |
-| T61 | 首页 | 前端 | P1 | T60、T43 | 快捷入口按角色；数据卡片调用 `my-summary`；推荐/最近报价；三态齐全；首屏不被 3D 阻塞 |
 | T62 | 商品管理与用户权限页面 | 前端 | P1 | T20–T23、T14 | 分类 CRUD、商品 CRUD/阶梯价/导入/价格历史/图片可用；用户/角色/日志可用；错误提示可定位 |
 | T63 | 知识库页面 | 前端 | P1 | T51 | 文档上传、状态、重建索引可用；失败原因可见；二期入口预留 |
-| T64 | 经营大屏与 3D 视觉 | 前端 | P1 | T43 | 深色科技风；ECharts 主题统一；数字滚动；低端设备关闭 3D；全屏/ESC 可用 |
 
 ### 5.7 阶段七：联调与验收
 
