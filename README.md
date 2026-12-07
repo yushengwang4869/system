@@ -8,8 +8,8 @@
 
 - 后端：Java 17 + Spring Boot 3.5 + MyBatis-Plus + MySQL 8 + Redis + RabbitMQ + MinIO
 - AI：Python 3.11 + FastAPI + LangChain/LangGraph + Qdrant + 云端 LLM/Embedding/Rerank
-- 前端：Vue 3.4 + TypeScript + Vite + Pinia + Element Plus + ECharts + Three.js + GSAP
-- 部署：Docker Compose + Nginx，适配 2C4G 单机
+- 前端：Vue 3.4 + TypeScript + Vite + Pinia + Element Plus + ECharts + Canvas 2D
+- 部署：Docker Compose + Nginx，适配 2C4G / 4C4G 单机
 
 ## 目录结构
 

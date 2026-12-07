@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { User } from '@element-plus/icons-vue'
+import dayjs from 'dayjs'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 
@@ -27,6 +29,11 @@ const LEVEL_TAG: Record<string, 'danger' | 'warning' | 'info'> = {
   A: 'danger',
   B: 'warning',
   C: 'info'
+}
+const LEVEL_COLOR: Record<string, string> = {
+  A: '#ef4444',
+  B: '#f59e0b',
+  C: '#64748b'
 }
 const LEVEL_LABEL: Record<string, string> = { A: '重点', B: '普通', C: '潜在' }
 
@@ -74,8 +81,9 @@ const canFollow = computed(() => permissionStore.hasPermission('customer:follow'
 const canOpportunity = computed(() => permissionStore.hasPermission('customer:opportunity'))
 
 const viewportWidth = ref(window.innerWidth)
+const compactViewport = computed(() => viewportWidth.value <= 1380)
 const dialogWidth = computed(() => (viewportWidth.value < 640 ? '92%' : '560px'))
-const drawerSize = computed(() => (viewportWidth.value < 768 ? '100%' : '640px'))
+const drawerSize = computed(() => (viewportWidth.value < 768 ? '100%' : '760px'))
 
 const filters = reactive<{ keyword: string; level: string }>({ keyword: '', level: '' })
 const records = ref<CustomerVO[]>([])
@@ -253,6 +261,21 @@ const drawerError = ref('')
 const detail = ref<Customer360VO | null>(null)
 const activeTab = ref('follow')
 
+const followDaysAgo = computed(() => {
+  const last = detail.value?.customer.lastFollowAt
+  if (!last) return '未跟进'
+  const days = Math.max(0, dayjs().diff(dayjs(last), 'day'))
+  return `${days} 天`
+})
+
+const opportunityColumns = computed(() => {
+  const list = detail.value?.opportunities ?? []
+  return STAGES.map((stage) => ({
+    ...stage,
+    items: list.filter((item) => item.stage === stage.value)
+  }))
+})
+
 async function loadDetail(customerId: number): Promise<void> {
   drawerLoading.value = true
   drawerError.value = ''
@@ -388,6 +411,16 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize))
 
 <template>
   <div class="customer-page">
+    <div class="customer-page__heading">
+      <div>
+        <h1 class="sq-page-title">
+          <span class="sq-page-title__icon"><el-icon><User /></el-icon></span>
+          客户与商机
+        </h1>
+        <p>客户分层档案、跟进时间线与五阶段商机看板</p>
+      </div>
+    </div>
+
     <el-card shadow="never" class="customer-page__filters">
       <el-form inline :model="filters" @submit.prevent>
         <el-form-item label="关键字">
@@ -395,12 +428,12 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize))
             v-model="filters.keyword"
             placeholder="单位名称 / 联系人 / 电话"
             clearable
-            style="width: 220px"
+            style="width: 210px"
             @keyup.enter="handleSearch"
           />
         </el-form-item>
         <el-form-item label="客户等级">
-          <el-select v-model="filters.level" placeholder="全部等级" clearable style="width: 140px">
+          <el-select v-model="filters.level" placeholder="全部等级" clearable style="width: 130px">
             <el-option v-for="item in LEVEL_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </el-form-item>
@@ -417,43 +450,49 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize))
         :loading="loading"
         :error="loadError"
         :empty="!records.length"
-        empty-text="暂无客户，点击右上角新增客户"
+        empty-text="暂无客户，点击上方新增客户"
         @retry="loadCustomers"
       >
         <template #empty-action>
           <el-button v-if="canCreate" type="primary" @click="openCreate">新增客户</el-button>
         </template>
 
-        <div class="customer-page__table-wrap">
-          <el-table :data="records" row-key="id" class="customer-page__table">
-            <el-table-column prop="name" label="单位名称" min-width="180" show-overflow-tooltip />
-            <el-table-column prop="contactName" label="联系人" width="100" />
-            <el-table-column prop="phone" label="联系电话" width="140" />
-            <el-table-column prop="region" label="地区" width="110">
-              <template #default="{ row }">{{ row.region || '-' }}</template>
-            </el-table-column>
-            <el-table-column label="等级" width="90">
-              <template #default="{ row }">
-                <el-tag :type="LEVEL_TAG[row.level] || 'info'" size="small">
-                  {{ LEVEL_LABEL[row.level] || row.level }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="ownerName" label="负责人" width="110">
-              <template #default="{ row }">{{ row.ownerName || '-' }}</template>
-            </el-table-column>
-            <el-table-column label="最近跟进" width="160">
-              <template #default="{ row }">{{ formatDateTime(row.lastFollowAt) }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="190" fixed="right">
-              <template #default="{ row }">
-                <el-button link type="primary" @click="openDetail(row)">360</el-button>
-                <el-button v-if="canUpdate" link type="primary" @click="openEdit(row)">编辑</el-button>
-                <el-button v-if="canDelete" link type="danger" @click="handleDelete(row)">删除</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-        </div>
+        <el-table :data="records" size="small" row-key="id" class="customer-page__table">
+          <el-table-column label="单位名称" min-width="200" show-overflow-tooltip>
+            <template #default="{ row }">
+              <div class="customer-cell">
+                <span class="customer-cell__bar" :style="{ background: LEVEL_COLOR[row.level] || '#94a3b8' }" />
+                <span class="customer-cell__avatar">{{ (row.name || '客').slice(0, 1) }}</span>
+                <span class="customer-cell__name">{{ row.name }}</span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="contactName" label="联系人" width="88" show-overflow-tooltip />
+          <el-table-column prop="phone" label="联系电话" width="122" />
+          <el-table-column prop="region" label="地区" width="94" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.region || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="等级" width="76">
+            <template #default="{ row }">
+              <el-tag :type="LEVEL_TAG[row.level] || 'info'" size="small">
+                {{ LEVEL_LABEL[row.level] || row.level }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="ownerName" label="负责人" width="84" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.ownerName || '-' }}</template>
+          </el-table-column>
+          <el-table-column v-if="!compactViewport" label="最近跟进" width="148">
+            <template #default="{ row }">{{ formatDateTime(row.lastFollowAt) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="152" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openDetail(row)">360</el-button>
+              <el-button v-if="canUpdate" link type="primary" @click="openEdit(row)">编辑</el-button>
+              <el-button v-if="canDelete" link type="danger" @click="handleDelete(row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
 
         <div class="customer-page__pagination">
           <el-pagination
@@ -519,7 +558,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize))
       </template>
     </el-dialog>
 
-    <el-drawer v-model="drawerVisible" :size="drawerSize" title="客户 360" destroy-on-close>
+    <el-drawer v-model="drawerVisible" :size="drawerSize" title="客户 360 视图" destroy-on-close>
       <PageState
         :loading="drawerLoading"
         :error="drawerError"
@@ -527,26 +566,42 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize))
         @retry="detail && loadDetail(detail.customer.id)"
       >
         <template v-if="detail">
-          <div class="customer-page__summary">
-            <div class="customer-page__summary-head">
-              <h3>{{ detail.customer.name }}</h3>
-              <el-tag :type="LEVEL_TAG[detail.customer.level] || 'info'" size="small">
-                {{ LEVEL_LABEL[detail.customer.level] || detail.customer.level }}
-              </el-tag>
+          <section class="customer-profile">
+            <div class="customer-profile__top">
+              <span class="customer-profile__avatar">{{ (detail.customer.name || '客').slice(0, 1) }}</span>
+              <div class="customer-profile__info">
+                <div class="customer-profile__name-row">
+                  <h3>{{ detail.customer.name }}</h3>
+                  <el-tag :type="LEVEL_TAG[detail.customer.level] || 'info'" size="small">
+                    {{ detail.customer.level }}级 · {{ LEVEL_LABEL[detail.customer.level] || detail.customer.level }}
+                  </el-tag>
+                </div>
+                <p>
+                  联系人：{{ detail.customer.contactName }}（{{ detail.customer.phone }}） ·
+                  地区：{{ detail.customer.region || '-' }} ·
+                  负责人：{{ detail.customer.ownerName || '-' }}
+                </p>
+              </div>
             </div>
-            <p class="customer-page__summary-line">
-              <span>联系人：{{ detail.customer.contactName }}</span>
-              <span>电话：{{ detail.customer.phone }}</span>
-            </p>
-            <p class="customer-page__summary-line">
-              <span>负责人：{{ detail.customer.ownerName || '-' }}</span>
-              <span>地区：{{ detail.customer.region || '-' }}</span>
-            </p>
-            <p class="customer-page__summary-line">
-              <span>成交金额：<strong>{{ formatMoney(detail.dealAmount ?? 0) }}</strong></span>
-              <span>最近跟进：{{ formatDateTime(detail.customer.lastFollowAt) }}</span>
-            </p>
-          </div>
+            <div class="customer-profile__kpis">
+              <div>
+                <span>成交额</span>
+                <strong>{{ formatMoney(detail.dealAmount ?? 0) }}</strong>
+              </div>
+              <div>
+                <span>报价数</span>
+                <strong>{{ detail.quotations.length }} 份</strong>
+              </div>
+              <div>
+                <span>订单数</span>
+                <strong>{{ detail.orders.length }} 单</strong>
+              </div>
+              <div>
+                <span>距上次跟进</span>
+                <strong>{{ followDaysAgo }}</strong>
+              </div>
+            </div>
+          </section>
 
           <el-tabs v-model="activeTab">
             <el-tab-pane :label="`跟进 (${detail.followUps.length})`" name="follow">
@@ -554,51 +609,57 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize))
                 <el-button v-if="canFollow" type="primary" size="small" @click="openFollow">新增跟进</el-button>
               </div>
               <el-empty v-if="!detail.followUps.length" description="暂无跟进记录" />
-              <div v-for="item in detail.followUps" :key="item.id" class="customer-page__follow-item">
-                <div class="customer-page__follow-head">
-                  <el-tag size="small">{{ FOLLOW_TYPE_LABEL[item.type] || item.type }}</el-tag>
-                  <span>{{ item.userName || '系统' }}</span>
-                  <span>{{ formatDateTime(item.createdAt) }}</span>
+              <div v-else class="follow-timeline">
+                <div v-for="item in detail.followUps" :key="item.id" class="follow-timeline__item">
+                  <span class="follow-timeline__dot" />
+                  <div class="follow-timeline__card">
+                    <div class="customer-page__follow-head">
+                      <el-tag size="small">{{ FOLLOW_TYPE_LABEL[item.type] || item.type }}</el-tag>
+                      <strong>{{ item.userName || '系统' }}</strong>
+                      <span>{{ formatDateTime(item.createdAt) }}</span>
+                    </div>
+                    <p class="customer-page__follow-content">{{ item.content }}</p>
+                    <p v-if="item.nextTime" class="customer-page__follow-next">
+                      下次跟进计划：{{ formatDateTime(item.nextTime) }}
+                    </p>
+                  </div>
                 </div>
-                <p class="customer-page__follow-content">{{ item.content }}</p>
-                <p v-if="item.nextTime" class="customer-page__follow-next">
-                  下次跟进：{{ formatDateTime(item.nextTime) }}
-                </p>
               </div>
             </el-tab-pane>
 
-            <el-tab-pane :label="`商机 (${detail.opportunities.length})`" name="opportunity">
+            <el-tab-pane :label="`商机看板 (${detail.opportunities.length})`" name="opportunity">
               <div class="customer-page__tab-actions">
                 <el-button v-if="canOpportunity" type="primary" size="small" @click="openOpportunity">
                   新增商机
                 </el-button>
               </div>
               <el-empty v-if="!detail.opportunities.length" description="暂无商机" />
-              <div v-else class="customer-page__sub-table">
-                <el-table :data="detail.opportunities" size="small" row-key="id">
-                  <el-table-column prop="name" label="商机" min-width="140" show-overflow-tooltip />
-                  <el-table-column label="阶段" width="150">
-                    <template #default="{ row }">
+              <div v-else class="kanban">
+                <div v-for="col in opportunityColumns" :key="col.value" class="kanban__col">
+                  <div class="kanban__col-head">
+                    <span>{{ col.label }}</span>
+                    <b>{{ col.items.length }}</b>
+                  </div>
+                  <div class="kanban__col-body">
+                    <div v-if="!col.items.length" class="kanban__empty">暂无</div>
+                    <div v-for="card in col.items" :key="card.id" class="kanban__card">
+                      <strong class="kanban__title">{{ card.name }}</strong>
+                      <div class="kanban__meta">
+                        <span>{{ formatMoney(card.estimatedAmount ?? 0) }}</span>
+                        <small>{{ formatDate(card.expectedDate) }}</small>
+                      </div>
                       <el-select
-                        v-if="canOpportunity && !isFinalStage(row.stage)"
-                        v-model="row.stage"
+                        v-if="canOpportunity && !isFinalStage(card.stage)"
+                        v-model="card.stage"
                         size="small"
-                        @change="(value) => handleStageChange(row, String(value))"
+                        class="kanban__select"
+                        @change="(value) => handleStageChange(card, String(value))"
                       >
                         <el-option v-for="item in STAGES" :key="item.value" :label="item.label" :value="item.value" />
                       </el-select>
-                      <el-tag v-else size="small" :type="row.stage === 'WON' ? 'success' : row.stage === 'LOST' ? 'info' : 'warning'">
-                        {{ STAGE_LABEL[row.stage] || row.stage }}
-                      </el-tag>
-                    </template>
-                  </el-table-column>
-                  <el-table-column label="预计金额" width="110">
-                    <template #default="{ row }">{{ formatMoney(row.estimatedAmount ?? 0) }}</template>
-                  </el-table-column>
-                  <el-table-column label="预计成交" width="110">
-                    <template #default="{ row }">{{ formatDate(row.expectedDate) }}</template>
-                  </el-table-column>
-                </el-table>
+                    </div>
+                  </div>
+                </div>
               </div>
             </el-tab-pane>
 
@@ -726,6 +787,16 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize))
   gap: var(--sq-space-md);
 }
 
+.customer-page__heading h1 {
+  font-size: 22px;
+}
+
+.customer-page__heading p {
+  margin-top: 6px;
+  color: var(--sq-color-text-secondary);
+  font-size: 13px;
+}
+
 .customer-page__filters :deep(.el-form--inline .el-form-item) {
   margin-right: 12px;
   margin-bottom: 10px;
@@ -735,14 +806,42 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize))
   margin-bottom: var(--sq-space-md);
 }
 
-.customer-page__table-wrap {
-  width: 100%;
-  max-width: 100%;
-  overflow-x: auto;
+.customer-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
 }
 
-.customer-page__table {
-  min-width: 880px;
+.customer-cell__bar {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 3px;
+  border-radius: 3px;
+}
+
+.customer-cell__avatar {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--sq-color-primary-soft);
+  color: var(--sq-color-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.customer-cell__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
 }
 
 .customer-page__pagination {
@@ -752,27 +851,82 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize))
   overflow-x: auto;
 }
 
-.customer-page__summary {
-  padding: var(--sq-space-md);
-  margin-bottom: var(--sq-space-md);
-  background: var(--sq-color-bg);
+.customer-profile {
+  margin-bottom: 18px;
+  padding: 20px;
+  color: #ffffff;
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #0284c7 100%);
   border-radius: var(--sq-radius-md);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
 }
 
-.customer-page__summary-head {
+.customer-profile__top {
   display: flex;
   align-items: center;
-  gap: var(--sq-space-sm);
-  margin-bottom: var(--sq-space-sm);
+  gap: 14px;
 }
 
-.customer-page__summary-line {
+.customer-profile__avatar {
+  display: inline-flex;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(186, 230, 253, 0.4);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.customer-profile__info {
+  min-width: 0;
+}
+
+.customer-profile__name-row {
   display: flex;
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
-  gap: 4px 20px;
+}
+
+.customer-profile__name-row h3 {
+  font-size: 18px;
+}
+
+.customer-profile__info p {
+  margin-top: 6px;
+  font-size: 12px;
+  color: rgba(226, 232, 240, 0.88);
+}
+
+.customer-profile__kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.customer-profile__kpis div {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.35);
+}
+
+.customer-profile__kpis span {
+  display: block;
+  font-size: 11px;
+  color: #bae6fd;
+}
+
+.customer-profile__kpis strong {
+  display: block;
   margin-top: 4px;
-  font-size: 13px;
-  color: var(--sq-color-text-secondary);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 
 .customer-page__tab-actions {
@@ -781,12 +935,43 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize))
   margin-bottom: var(--sq-space-sm);
 }
 
-.customer-page__follow-item {
-  padding: var(--sq-space-sm) var(--sq-space-md);
-  margin-bottom: var(--sq-space-sm);
+.follow-timeline {
+  position: relative;
+  padding-left: 18px;
+}
+
+.follow-timeline::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 6px;
+  width: 2px;
+  background: #dbe4f0;
+}
+
+.follow-timeline__item {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.follow-timeline__dot {
+  position: absolute;
+  top: 14px;
+  left: -16px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sq-color-primary);
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 2px #bfdbfe;
+}
+
+.follow-timeline__card {
+  padding: 10px 12px;
   background: var(--sq-color-surface);
-  border: 1px solid var(--sq-color-border);
-  border-radius: var(--sq-radius-sm);
+  border: 1px solid #e6ecf5;
+  border-radius: 8px;
 }
 
 .customer-page__follow-head {
@@ -806,9 +991,99 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize))
 }
 
 .customer-page__follow-next {
-  margin-top: 4px;
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #fff7ed;
   font-size: 12px;
-  color: var(--sq-color-warning);
+  color: #c2410c;
+  font-weight: 500;
+}
+
+.kanban {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(126px, 1fr));
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.kanban__col {
+  display: flex;
+  flex-direction: column;
+  min-height: 220px;
+  padding: 8px;
+  background: var(--sq-color-bg-soft);
+  border: 1px solid #e6ecf5;
+  border-radius: 8px;
+}
+
+.kanban__col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.kanban__col-head b {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  font-size: 11px;
+}
+
+.kanban__col-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kanban__empty {
+  padding: 20px 0;
+  text-align: center;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.kanban__card {
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.kanban__title {
+  display: block;
+  font-size: 12px;
+  color: #0f172a;
+  line-height: 1.4;
+}
+
+.kanban__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--sq-color-primary);
+  font-weight: 600;
+}
+
+.kanban__meta small {
+  color: var(--sq-color-text-secondary);
+  font-weight: 400;
+}
+
+.kanban__select {
+  margin-top: 6px;
+  width: 100%;
 }
 
 .customer-page__sub-table {

@@ -11,19 +11,17 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
     "axios": "1.7.9",
     "dayjs": "1.11.13",
     "echarts": "5.5.1",
     "element-plus": "2.8.8",
-    "gsap": "3.12.5",
     "pinia": "2.2.4",
-    "three": "0.169.0",
     "vue": "3.4.38",
     "vue-router": "4.4.5"
   },
   "devDependencies": {
     "@types/node": "22.10.2",
-    "@types/three": "0.169.0",
     "@typescript-eslint/eslint-plugin": "7.18.0",
     "@typescript-eslint/parser": "7.18.0",
     "@vitejs/plugin-vue": "5.2.1",

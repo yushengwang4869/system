@@ -82,7 +82,7 @@ export const routes: RouteRecordRaw[] = [
         path: 'admin/kb',
         name: 'AdminKb',
         component: () => import('@/views/admin/kb/index.vue'),
-        meta: { title: '知识库与评测', permission: 'ai:kb' }
+        meta: { title: '知识库', permission: 'ai:kb' }
       },
       {
         path: 'admin/users',

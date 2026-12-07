@@ -1,11 +1,20 @@
 <script setup lang="ts">
+import {
+  Box,
+  Document,
+  DocumentAdd,
+  MagicStick,
+  Stamp,
+  TrendCharts
+} from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
-import { computed, onMounted, ref } from 'vue'
+import { type Component, computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { dashboardApi, type MySummary } from '@/api/dashboard'
 import { productApi, type ProductVO } from '@/api/product'
 import PageState from '@/components/base/PageState.vue'
+import RollingNumber from '@/components/base/RollingNumber.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePermissionStore } from '@/stores/permission'
 import { formatDateTime } from '@/utils/date'
@@ -21,13 +30,20 @@ const ROLE_LABEL: Record<string, string> = {
   VIEWER: '只读访客'
 }
 const ANIMATION_KEY = 'smartquote:home-animations'
+const CATEGORY_GRADIENTS = [
+  'linear-gradient(135deg, #1d4ed8 0%, #38bdf8 100%)',
+  'linear-gradient(135deg, #0f766e 0%, #2dd4bf 100%)',
+  'linear-gradient(135deg, #6d28d9 0%, #a78bfa 100%)',
+  'linear-gradient(135deg, #b45309 0%, #fbbf24 100%)'
+]
 
 interface QuickEntry {
   key: string
   title: string
   desc: string
   path: string
-  badge: string
+  icon: Component
+  gradient: string
   permission: string
   count?: number
 }
@@ -63,7 +79,8 @@ const quickEntries = computed<QuickEntry[]>(() => [
     title: 'AI 智能选型',
     desc: '描述需求，生成推荐方案',
     path: '/select',
-    badge: 'AI',
+    icon: MagicStick,
+    gradient: 'linear-gradient(135deg, #2563eb, #0ea5e9)',
     permission: 'ai:chat'
   },
   {
@@ -71,7 +88,8 @@ const quickEntries = computed<QuickEntry[]>(() => [
     title: '新建报价',
     desc: '选择商品，快速出价',
     path: '/quotations/new',
-    badge: '报',
+    icon: DocumentAdd,
+    gradient: 'linear-gradient(135deg, #059669, #34d399)',
     permission: 'quotation:create'
   },
   {
@@ -79,7 +97,8 @@ const quickEntries = computed<QuickEntry[]>(() => [
     title: '待办审批',
     desc: '处理折扣审批与超时任务',
     path: '/approvals',
-    badge: '审',
+    icon: Stamp,
+    gradient: 'linear-gradient(135deg, #d97706, #fbbf24)',
     permission: 'approval:view',
     count: summary.value?.pendingApprovalCount
   },
@@ -88,7 +107,8 @@ const quickEntries = computed<QuickEntry[]>(() => [
     title: '商品浏览',
     desc: '查看在售商品与阶梯价',
     path: '/admin/products',
-    badge: '品',
+    icon: Box,
+    gradient: 'linear-gradient(135deg, #4f46e5, #818cf8)',
     permission: 'product:view'
   }
 ].filter((entry) => permissionStore.hasPermission(entry.permission)))
@@ -97,24 +117,38 @@ const statCards = computed(() => [
   {
     key: 'quotation',
     label: '我的报价数',
-    value: `${summary.value?.myQuotationCount ?? 0} 份`,
+    value: summary.value?.myQuotationCount ?? 0,
+    formatter: (v: number) => `${Math.round(v)} 份`,
+    icon: Document,
+    accent: 'linear-gradient(180deg, #2563eb, #38bdf8)',
     permission: 'quotation:view'
   },
   {
     key: 'approval',
     label: '待我审批',
-    value: `${summary.value?.pendingApprovalCount ?? 0} 项`,
+    value: summary.value?.pendingApprovalCount ?? 0,
+    formatter: (v: number) => `${Math.round(v)} 项`,
+    icon: Stamp,
+    accent: 'linear-gradient(180deg, #d97706, #fbbf24)',
     permission: 'approval:view'
   },
   {
     key: 'deal',
     label: '本月成交额',
-    value: formatMoney(summary.value?.monthDealAmount ?? 0),
+    value: summary.value?.monthDealAmount ?? 0,
+    formatter: (v: number) => formatMoney(v),
+    icon: TrendCharts,
+    accent: 'linear-gradient(180deg, #059669, #34d399)',
     permission: 'order:view'
   }
 ].filter((card) => permissionStore.hasPermission(card.permission)))
 
 const recentQuotations = computed(() => summary.value?.recentQuotations ?? [])
+
+function productGradient(product: ProductVO): string {
+  const idx = Math.abs(product.categoryId || product.id) % CATEGORY_GRADIENTS.length
+  return CATEGORY_GRADIENTS[idx]
+}
 
 async function loadSummary(): Promise<void> {
   summaryLoading.value = true
@@ -169,7 +203,13 @@ onMounted(() => {
           今天可以从智能选型开始，快速生成报价；有审批待办时也别忘了及时处理。
         </p>
         <div class="home-hero__actions">
-          <el-button v-if="permissionStore.hasPermission('ai:chat')" type="primary" size="large" @click="go('/select')">
+          <el-button
+            v-if="permissionStore.hasPermission('ai:chat')"
+            type="primary"
+            size="large"
+            @click="go('/select')"
+          >
+            <el-icon><MagicStick /></el-icon>
             开始智能选型
           </el-button>
           <el-button
@@ -177,6 +217,7 @@ onMounted(() => {
             size="large"
             @click="go('/quotations/new')"
           >
+            <el-icon><DocumentAdd /></el-icon>
             新建报价
           </el-button>
           <el-button link class="home-hero__toggle" @click="toggleAnimations">
@@ -187,6 +228,7 @@ onMounted(() => {
 
       <div class="home-hero__visual" :class="{ 'is-paused': !animationsEnabled }" aria-hidden="true">
         <div class="holo">
+          <span class="holo__scan" />
           <span class="holo__ring holo__ring--x" />
           <span class="holo__ring holo__ring--y" />
           <span class="holo__orbit"><i /></span>
@@ -200,7 +242,13 @@ onMounted(() => {
 
     <section class="home-stats">
       <article v-for="card in statCards" :key="card.key" class="stat-card">
-        <span class="stat-card__label">{{ card.label }}</span>
+        <span class="stat-card__bar" :style="{ background: card.accent }" aria-hidden="true" />
+        <div class="stat-card__head">
+          <span class="stat-card__label">{{ card.label }}</span>
+          <span class="stat-card__icon">
+            <el-icon><component :is="card.icon" /></el-icon>
+          </span>
+        </div>
         <el-skeleton v-if="summaryLoading" animated>
           <template #template>
             <el-skeleton-item variant="h1" style="width: 70%; height: 28px" />
@@ -209,7 +257,13 @@ onMounted(() => {
         <button v-else-if="summaryError" type="button" class="stat-card__error" @click="loadSummary">
           加载失败，点击重试
         </button>
-        <strong v-else class="stat-card__value">{{ card.value }}</strong>
+        <strong v-else class="stat-card__value">
+          <RollingNumber
+            :value="card.value"
+            :animate="animationsEnabled"
+            :formatter="card.formatter"
+          />
+        </strong>
       </article>
     </section>
 
@@ -225,7 +279,9 @@ onMounted(() => {
           class="quick-card"
           @click="go(entry.path)"
         >
-          <span class="quick-card__badge">{{ entry.badge }}</span>
+          <span class="quick-card__badge" :style="{ background: entry.gradient }">
+            <el-icon><component :is="entry.icon" /></el-icon>
+          </span>
           <span class="quick-card__body">
             <strong>{{ entry.title }}</strong>
             <small>{{ entry.desc }}</small>
@@ -255,12 +311,20 @@ onMounted(() => {
             class="product-card"
             @click="go('/select')"
           >
-            <el-image v-if="product.imageUrl" :src="product.imageUrl" fit="cover" class="product-card__image">
-              <template #error>
-                <div class="product-card__placeholder">{{ product.name.slice(0, 1) }}</div>
-              </template>
-            </el-image>
-            <div v-else class="product-card__placeholder">{{ product.name.slice(0, 1) }}</div>
+            <div class="product-card__media">
+              <el-image v-if="product.imageUrl" :src="product.imageUrl" fit="cover" class="product-card__image">
+                <template #error>
+                  <div class="product-card__placeholder" :style="{ background: productGradient(product) }">
+                    <el-icon class="product-card__placeholder-icon"><Box /></el-icon>
+                    <span>{{ product.name.slice(0, 2) }}</span>
+                  </div>
+                </template>
+              </el-image>
+              <div v-else class="product-card__placeholder" :style="{ background: productGradient(product) }">
+                <el-icon class="product-card__placeholder-icon"><Box /></el-icon>
+                <span>{{ product.name.slice(0, 2) }}</span>
+              </div>
+            </div>
             <div class="product-card__body">
               <strong class="product-card__name">{{ product.name }}</strong>
               <span class="product-card__category">{{ product.categoryName }}</span>
@@ -317,17 +381,22 @@ onMounted(() => {
 .home-hero {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.6fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(200px, 0.6fr);
   align-items: center;
   padding: clamp(24px, 3vw, 44px);
   overflow: hidden;
   color: #e6f4ff;
   background:
-    radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.32), transparent 42%),
+    radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.34), transparent 44%),
     radial-gradient(circle at 12% 90%, rgba(251, 191, 36, 0.18), transparent 36%),
     linear-gradient(130deg, #0b1e3d, #102a52 55%, #0a1730);
   border-radius: var(--sq-radius-lg);
   box-shadow: 0 18px 40px rgba(15, 52, 96, 0.22);
+}
+
+.home-hero__content {
+  position: relative;
+  z-index: 2;
 }
 
 .home-hero__date {
@@ -363,55 +432,68 @@ onMounted(() => {
 }
 
 .home-hero__visual {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 220px;
+  min-height: 210px;
   perspective: 900px;
 }
 
 .holo {
   position: relative;
-  width: clamp(180px, 16vw, 250px);
-  height: clamp(180px, 16vw, 250px);
+  width: clamp(168px, 15vw, 238px);
+  height: clamp(168px, 15vw, 238px);
   transform-style: preserve-3d;
   animation: holo-float 6s ease-in-out infinite;
+}
+
+.holo__scan {
+  position: absolute;
+  inset: -6%;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(56, 189, 248, 0.42), transparent 34%, transparent 100%);
+  mask-image: radial-gradient(circle, transparent 58%, #000 62%, #000 98%, transparent 100%);
+  transform: translateZ(-20px);
+  animation: holo-spin 5.5s linear infinite;
 }
 
 .holo__ring {
   position: absolute;
   inset: 0;
-  border: 1px solid rgba(56, 189, 248, 0.55);
+  border: 1.5px solid rgba(56, 189, 248, 0.58);
   border-radius: 50%;
-  box-shadow: 0 0 24px rgba(56, 189, 248, 0.25) inset;
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.28) inset;
 }
 
 .holo__ring--x {
-  transform: rotateX(68deg) scale(1.02);
+  transform: translateZ(-36px) rotateX(68deg) scale(1.04);
   animation: holo-pulse 4s ease-in-out infinite;
 }
 
 .holo__ring--y {
-  border-color: rgba(251, 191, 36, 0.42);
-  transform: rotateY(66deg) scale(0.92);
+  border-color: rgba(251, 191, 36, 0.48);
+  transform: translateZ(28px) rotateY(66deg) scale(0.92);
   animation: holo-pulse 5s ease-in-out infinite reverse;
 }
 
 .holo__orbit {
   position: absolute;
-  inset: 12%;
-  border: 1px dashed rgba(125, 211, 252, 0.35);
+  inset: 10%;
+  border: 1px dashed rgba(125, 211, 252, 0.45);
   border-radius: 50%;
-  animation: holo-spin 14s linear infinite;
+  transform: translateZ(42px);
+  animation: holo-orbit-spin 12s linear infinite;
 }
 
 .holo__orbit i {
   position: absolute;
   top: -4px;
   left: 50%;
-  width: 8px;
-  height: 8px;
-  margin-left: -4px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
   background: #fbbf24;
   border-radius: 50%;
   box-shadow: 0 0 14px #fbbf24;
@@ -422,17 +504,17 @@ onMounted(() => {
   top: 50%;
   left: 50%;
   display: flex;
-  width: 42%;
-  height: 42%;
+  width: 44%;
+  height: 44%;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   color: #e0f2fe;
-  background: linear-gradient(160deg, rgba(14, 165, 233, 0.5), rgba(15, 23, 42, 0.86));
-  border: 1px solid rgba(125, 211, 252, 0.55);
+  background: linear-gradient(155deg, rgba(14, 165, 233, 0.56), rgba(15, 23, 42, 0.9));
+  border: 1px solid rgba(125, 211, 252, 0.68);
   border-radius: 18px;
-  box-shadow: 0 0 34px rgba(56, 189, 248, 0.35);
-  transform: translate(-50%, -50%) rotateX(10deg) rotateY(-12deg);
+  box-shadow: 0 10px 34px rgba(56, 189, 248, 0.42);
+  transform: translate(-50%, -50%) translateZ(60px) rotateX(10deg) rotateY(-12deg);
 }
 
 .holo__core strong {
@@ -442,12 +524,13 @@ onMounted(() => {
 
 .holo__core small {
   margin-top: 4px;
-  color: #93c5fd;
+  color: #bae6fd;
   font-size: 10px;
   letter-spacing: 1px;
 }
 
 .home-hero__visual.is-paused .holo,
+.home-hero__visual.is-paused .holo__scan,
 .home-hero__visual.is-paused .holo__ring,
 .home-hero__visual.is-paused .holo__orbit {
   animation: none;
@@ -459,20 +542,16 @@ onMounted(() => {
 }
 
 @keyframes holo-pulse {
-  0%, 100% { opacity: 0.75; }
+  0%, 100% { opacity: 0.72; }
   50% { opacity: 1; }
 }
 
 @keyframes holo-spin {
-  to { transform: rotate(360deg); }
+  to { transform: translateZ(-20px) rotate(360deg); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .holo,
-  .holo__ring,
-  .holo__orbit {
-    animation: none !important;
-  }
+@keyframes holo-orbit-spin {
+  to { transform: translateZ(42px) rotate(360deg); }
 }
 
 .home-stats {
@@ -482,23 +561,61 @@ onMounted(() => {
 }
 
 .stat-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 20px 22px;
+  padding: 20px 22px 20px 24px;
+  overflow: hidden;
   background: var(--sq-color-surface);
-  border: 1px solid var(--sq-color-border);
+  border: 1px solid #e7edf6;
   border-radius: var(--sq-radius-md);
+  box-shadow: var(--sq-shadow-card);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--sq-shadow-hover);
+}
+
+.stat-card__bar {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+}
+
+.stat-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .stat-card__label {
   color: var(--sq-color-text-secondary);
   font-size: 13px;
+  font-weight: 500;
+}
+
+.stat-card__icon {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--sq-color-primary-soft);
+  color: var(--sq-color-primary);
+  font-size: 16px;
 }
 
 .stat-card__value {
   font-size: clamp(22px, 1.8vw, 30px);
   font-weight: 700;
+  color: #0f172a;
 }
 
 .stat-card__error {
@@ -526,6 +643,8 @@ onMounted(() => {
 .home-section__header h2 {
   margin: 0;
   font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
 }
 
 .quick-grid {
@@ -540,31 +659,47 @@ onMounted(() => {
   align-items: center;
   gap: 14px;
   padding: 18px;
+  overflow: hidden;
   text-align: left;
   background: var(--sq-color-surface);
-  border: 1px solid var(--sq-color-border);
+  border: 1px solid #e7edf6;
   border-radius: var(--sq-radius-md);
+  box-shadow: var(--sq-shadow-card);
   cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.quick-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(56, 189, 248, 0.16) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.6s ease;
+  pointer-events: none;
 }
 
 .quick-card:hover {
-  border-color: var(--sq-color-primary);
-  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.12);
+  border-color: #93c5fd;
+  box-shadow: var(--sq-shadow-hover);
   transform: translateY(-2px);
+}
+
+.quick-card:hover::after {
+  transform: translateX(120%);
 }
 
 .quick-card__badge {
   display: flex;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   flex: none;
   align-items: center;
   justify-content: center;
-  color: #fff;
-  background: linear-gradient(140deg, #2563eb, #0ea5e9);
+  color: #ffffff;
   border-radius: 12px;
-  font-weight: 700;
+  font-size: 20px;
+  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.22);
 }
 
 .quick-card__body {
@@ -576,6 +711,7 @@ onMounted(() => {
 
 .quick-card__body strong {
   font-size: 15px;
+  color: #0f172a;
 }
 
 .quick-card__body small {
@@ -598,28 +734,47 @@ onMounted(() => {
 .product-card {
   overflow: hidden;
   background: var(--sq-color-surface);
-  border: 1px solid var(--sq-color-border);
+  border: 1px solid #e7edf6;
   border-radius: var(--sq-radius-md);
+  box-shadow: var(--sq-shadow-card);
   cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .product-card:hover {
-  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.12);
-  transform: translateY(-2px);
+  border-color: #93c5fd;
+  box-shadow: var(--sq-shadow-hover);
+  transform: translateY(-3px);
+}
+
+.product-card__media {
+  overflow: hidden;
+  height: 108px;
 }
 
 .product-card__image,
 .product-card__placeholder {
   display: flex;
   width: 100%;
-  height: 104px;
+  height: 108px;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #fff;
-  background: linear-gradient(140deg, #1d4ed8, #38bdf8);
-  font-size: 30px;
+  gap: 4px;
+  color: #ffffff;
+  font-size: 16px;
   font-weight: 700;
+  transition: transform 0.3s ease;
+}
+
+.product-card:hover .product-card__image,
+.product-card:hover .product-card__placeholder {
+  transform: scale(1.06);
+}
+
+.product-card__placeholder-icon {
+  font-size: 24px;
+  opacity: 0.9;
 }
 
 .product-card__body {
@@ -632,6 +787,7 @@ onMounted(() => {
 .product-card__name {
   overflow: hidden;
   font-size: 13px;
+  color: #0f172a;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -644,17 +800,19 @@ onMounted(() => {
 .product-card__price {
   color: var(--sq-color-primary);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .recent-list {
   overflow: hidden;
   background: var(--sq-color-surface);
-  border: 1px solid var(--sq-color-border);
+  border: 1px solid #e7edf6;
   border-radius: var(--sq-radius-md);
+  box-shadow: var(--sq-shadow-card);
 }
 
 .recent-row {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 120px 90px 160px;
   gap: 12px;
@@ -664,8 +822,22 @@ onMounted(() => {
   text-align: left;
   background: none;
   border: none;
-  border-bottom: 1px solid var(--sq-color-border);
+  border-bottom: 1px solid #eef2f7;
   cursor: pointer;
+  transition: background-color 0.18s ease;
+}
+
+.recent-row::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--sq-color-primary);
+  transform: scaleY(0);
+  transition: transform 0.18s ease;
 }
 
 .recent-row:last-child {
@@ -673,7 +845,11 @@ onMounted(() => {
 }
 
 .recent-row:hover {
-  background: rgba(37, 99, 235, 0.04);
+  background: var(--sq-color-primary-soft);
+}
+
+.recent-row:hover::before {
+  transform: scaleY(1);
 }
 
 .recent-row__main {
@@ -685,6 +861,7 @@ onMounted(() => {
 
 .recent-row__main strong {
   overflow: hidden;
+  color: #0f172a;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -694,8 +871,10 @@ onMounted(() => {
 }
 
 .recent-row__amount {
-  font-weight: 600;
+  font-weight: 700;
+  color: #0f172a;
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .recent-row__time {
@@ -710,16 +889,23 @@ onMounted(() => {
 }
 
 @media (max-width: 1280px) {
+  .product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1040px) {
   .home-hero {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .home-hero__visual {
-    display: none;
-  }
-
-  .product-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    opacity: 0.28;
+    pointer-events: none;
   }
 }
 

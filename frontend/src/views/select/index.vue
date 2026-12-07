@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { MagicStick, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import {
@@ -127,10 +128,15 @@ onMounted(() => {
           v-model="keyword"
           placeholder="搜索商品名称、卖点或编码"
           clearable
+          :prefix-icon="Search"
           @keyup.enter="search"
           @clear="search"
         />
         <el-button type="primary" @click="search">搜索</el-button>
+        <el-button class="select-page__ai-btn" type="primary" @click="aiVisible = true">
+          <el-icon><MagicStick /></el-icon>
+          AI 智能选型
+        </el-button>
         <el-tag v-if="aiOffline" type="warning">智能助手暂不可用，已切换为关键词筛选</el-tag>
       </div>
       <PageState
@@ -161,9 +167,6 @@ onMounted(() => {
       />
     </main>
 
-    <el-button class="select-page__fab" type="primary" size="large" @click="aiVisible = true">
-      AI 智能选型
-    </el-button>
     <AiAssistantDrawer
       v-model="aiVisible"
       :can-add-quote="canAddQuote"
@@ -181,13 +184,42 @@ onMounted(() => {
 
 <style scoped>
 .select-page { display: flex; gap: 18px; align-items: flex-start; }
-.select-page__side { flex: 0 0 200px; padding: 16px; background: var(--sq-color-surface); border-radius: var(--sq-radius-md); }
+.select-page__side {
+  flex: 0 0 212px;
+  padding: 16px;
+  background: var(--sq-color-surface);
+  border: 1px solid #e6ecf5;
+  border-radius: var(--sq-radius-md);
+  box-shadow: var(--sq-shadow-card);
+}
 .select-page__side-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.select-page__side-head h3 { font-size: 15px; }
+.select-page__side-head h3 { font-size: 15px; color: #0f172a; }
 .select-page__main { flex: 1; min-width: 0; }
-.select-page__bar { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; }
-.select-page__bar :deep(.el-input) { max-width: 340px; }
-.select-page__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.select-page__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  background: var(--sq-color-surface);
+  border: 1px solid #e6ecf5;
+  border-radius: var(--sq-radius-md);
+}
+.select-page__bar :deep(.el-input) { flex: 1; min-width: 220px; max-width: 360px; }
+.select-page__ai-btn {
+  margin-left: auto;
+  border: none;
+  border-radius: 999px;
+  padding: 0 18px;
+  background: var(--sq-gradient-primary);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
+}
+.select-page__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(276px, 1fr)); gap: 14px; }
 .select-page__pager { justify-content: center; margin-top: 18px; }
-.select-page__fab { position: fixed; right: 32px; bottom: 32px; z-index: 10; box-shadow: var(--sq-shadow-card); }
+
+@media (max-width: 900px) {
+  .select-page { flex-direction: column; }
+  .select-page__side { width: 100%; }
+}
 </style>

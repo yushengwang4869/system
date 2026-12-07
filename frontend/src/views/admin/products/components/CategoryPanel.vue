@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FolderOpened } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, reactive, ref } from 'vue'
 
@@ -167,6 +168,7 @@ async function remove(node: CategoryVO): Promise<void> {
     >
       <template #default="{ data }">
         <span class="category-node">
+          <el-icon class="category-node__icon"><FolderOpened /></el-icon>
           <span class="category-node__name" :class="{ 'is-off': data.status === 0 }">
             {{ data.name }}
           </span>
@@ -252,6 +254,12 @@ async function remove(node: CategoryVO): Promise<void> {
   gap: 6px;
   min-width: 0;
   padding-right: 4px;
+}
+
+.category-node__icon {
+  color: var(--sq-color-primary);
+  font-size: 14px;
+  flex: none;
 }
 
 .category-node__name {

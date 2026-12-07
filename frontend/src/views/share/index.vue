@@ -76,13 +76,14 @@ watch(() => route.params.token, () => void load(), { immediate: true })
         <article v-else-if="quotation" class="share-card">
           <header class="share-header">
             <div>
+              <span class="share-accent" />
               <p class="share-company">{{ quotation.companyName }}</p>
               <h1>{{ quotation.title }}</h1>
               <p v-if="quotation.companyPhone" class="share-phone">
                 公司电话：{{ quotation.companyPhone }}
               </p>
             </div>
-            <el-button type="primary" :loading="downloading" @click="downloadPdf">
+            <el-button class="share-download-btn" type="primary" :loading="downloading" @click="downloadPdf">
               下载 PDF
             </el-button>
           </header>
@@ -93,7 +94,7 @@ watch(() => route.params.token, () => void load(), { immediate: true })
             <div><span>有效期</span><strong>{{ formatDate(quotation.validUntil) }}</strong></div>
           </section>
 
-          <el-table :data="quotation.items" class="share-items" row-key="id">
+          <el-table :data="quotation.items" class="share-items" max-height="480" row-key="id">
             <el-table-column prop="productName" label="商品名称" min-width="180" />
             <el-table-column prop="unit" label="单位" width="70" align="center" />
             <el-table-column prop="qty" label="数量" width="80" align="right" />
@@ -115,6 +116,8 @@ watch(() => route.params.token, () => void load(), { immediate: true })
             <span>共 {{ quotation.items.length }} 项 · 整单折扣 {{ quotation.discountRate.toFixed(3) }}</span>
             <div>含税总价 <strong>{{ formatMoney(quotation.finalAmount) }}</strong></div>
           </footer>
+
+          <div class="share-watermark">本报价由智选报价云生成 · 仅供商务确认使用</div>
         </article>
       </PageState>
     </div>
@@ -148,6 +151,15 @@ watch(() => route.params.token, () => void load(), { immediate: true })
   align-items: flex-start;
   justify-content: space-between;
   padding: 32px;
+}
+
+.share-accent {
+  display: block;
+  width: 48px;
+  height: 4px;
+  margin-bottom: 12px;
+  border-radius: 999px;
+  background: var(--sq-gradient-primary);
 }
 
 .share-company {
@@ -214,9 +226,18 @@ watch(() => route.params.token, () => void load(), { immediate: true })
   font-size: 26px;
 }
 
+.share-watermark {
+  padding: 12px 32px;
+  text-align: center;
+  font-size: 12px;
+  color: #94a3b8;
+  background: var(--sq-color-bg-soft);
+  border-top: 1px solid #eef2f7;
+}
+
 @media (max-width: 640px) {
   .share-page {
-    padding: 16px 12px;
+    padding: 16px 12px 76px;
   }
 
   .share-header,
@@ -224,6 +245,16 @@ watch(() => route.params.token, () => void load(), { immediate: true })
     flex-direction: column;
     align-items: stretch;
     padding: 20px;
+  }
+
+  .share-download-btn {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    left: 16px;
+    z-index: 30;
+    height: 44px;
+    box-shadow: 0 10px 24px rgba(37, 99, 235, 0.35);
   }
 
   .share-header h1 {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { Tickets } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 
 import { customerApi, type CustomerVO } from '@/api/customer'
 import { orderApi, type OrderDetail, type OrderListItem } from '@/api/order'
@@ -32,11 +33,22 @@ const TIMELINE_TYPE: Record<string, 'primary' | 'success' | 'danger' | 'warning'
   CANCELLED: 'danger'
 }
 const STATUS_OPTIONS = Object.entries(ORDER_STATUS).map(([value, label]) => ({ value, label }))
+const STEP_INDEX: Record<string, number> = {
+  PENDING: 0,
+  CONFIRMED: 1,
+  SHIPPED: 2,
+  COMPLETED: 3
+}
 
 const permissionStore = usePermissionStore()
 const canUpdate = computed(() => permissionStore.hasPermission('order:update'))
 const canExport = computed(() => permissionStore.hasPermission('order:export'))
 const canViewCustomer = computed(() => permissionStore.hasPermission('customer:view'))
+const compactViewport = ref(typeof window !== 'undefined' && window.innerWidth <= 1380)
+
+function onResize(): void {
+  compactViewport.value = window.innerWidth <= 1380
+}
 
 const filters = reactive({
   status: '',
@@ -55,11 +67,30 @@ const detailLoading = ref(false)
 const detailError = ref('')
 const detail = ref<OrderDetail | null>(null)
 
-const canConfirm = computed(() => !!detail.value && detail.value.status === 'PENDING')
-const canShip = computed(() => !!detail.value && detail.value.status === 'CONFIRMED')
-const canComplete = computed(() => !!detail.value && detail.value.status === 'SHIPPED')
-const canCancel = computed(() =>
-  !!detail.value && ['PENDING', 'CONFIRMED'].includes(detail.value.status))
+const orderStep = computed(() => (detail.value ? (STEP_INDEX[detail.value.status] ?? 0) : 0))
+
+const visibleTimeline = computed(() => {
+  if (!detail.value) return []
+  const occurred = detail.value.statusTimeline.filter((item) => Boolean(item.time))
+  const nextPending = detail.value.statusTimeline.find((item) => !item.time)
+  return nextPending ? [...occurred, nextPending] : occurred
+})
+
+const executableActions = computed(() => {
+  if (!canUpdate.value || !detail.value) return []
+  const status = detail.value.status
+  const actions: Array<{ toStatus: string; label: string; type: 'primary' | 'success' | 'danger'; plain?: boolean }> = []
+  if (status === 'PENDING') {
+    actions.push({ toStatus: 'CONFIRMED', label: '确认订单', type: 'primary' })
+    actions.push({ toStatus: 'CANCELLED', label: '取消订单', type: 'danger', plain: true })
+  } else if (status === 'CONFIRMED') {
+    actions.push({ toStatus: 'SHIPPED', label: '确认发货', type: 'primary' })
+    actions.push({ toStatus: 'CANCELLED', label: '取消订单', type: 'danger', plain: true })
+  } else if (status === 'SHIPPED') {
+    actions.push({ toStatus: 'COMPLETED', label: '完成订单', type: 'success' })
+  }
+  return actions
+})
 
 async function load(): Promise<void> {
   loading.value = true
@@ -146,6 +177,7 @@ async function exportOrder(row: OrderListItem): Promise<void> {
 }
 
 onMounted(() => {
+  window.addEventListener('resize', onResize)
   void load()
   if (canViewCustomer.value) {
     customerApi.page({ page: 1, size: 100 })
@@ -153,21 +185,28 @@ onMounted(() => {
       .catch(() => undefined)
   }
 })
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResize)
+})
 </script>
 
 <template>
   <div class="order-page">
     <div class="order-page__heading">
       <div>
-        <h1>订单</h1>
-        <p>查看转单结果，按状态机推进订单</p>
+        <h1 class="sq-page-title">
+          <span class="sq-page-title__icon"><el-icon><Tickets /></el-icon></span>
+          订单
+        </h1>
+        <p>查看转单结果，按状态机推进订单流转</p>
       </div>
     </div>
 
     <el-card shadow="never" class="order-page__filters">
       <el-form inline @submit.prevent>
         <el-form-item label="状态">
-          <el-select v-model="filters.status" clearable placeholder="全部状态" style="width: 150px">
+          <el-select v-model="filters.status" clearable placeholder="全部状态" style="width: 140px">
             <el-option v-for="item in STATUS_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </el-form-item>
@@ -177,7 +216,7 @@ onMounted(() => {
             clearable
             filterable
             placeholder="全部客户"
-            style="width: 220px"
+            style="width: 200px"
           >
             <el-option v-for="item in customers" :key="item.id" :label="item.name" :value="item.id" />
           </el-select>
@@ -189,7 +228,7 @@ onMounted(() => {
             value-format="YYYY-MM-DD"
             start-placeholder="开始日期"
             end-placeholder="结束日期"
-            style="width: 260px"
+            style="width: 245px"
           />
         </el-form-item>
         <el-form-item>
@@ -207,24 +246,27 @@ onMounted(() => {
         empty-text="暂无订单"
         @retry="load"
       >
-        <el-table :data="records" row-key="id" stripe>
-          <el-table-column prop="orderNo" label="订单号" min-width="170" />
-          <el-table-column prop="quoteNo" label="报价单号" min-width="150" />
-          <el-table-column prop="customerName" label="客户" min-width="150" show-overflow-tooltip />
-          <el-table-column label="订单金额" width="130" align="right">
-            <template #default="{ row }">{{ formatMoney(row.totalAmount) }}</template>
-          </el-table-column>
-          <el-table-column label="状态" width="100">
+        <el-table :data="records" size="small" row-key="id" stripe>
+          <el-table-column prop="orderNo" label="订单号" min-width="150" show-overflow-tooltip />
+          <el-table-column prop="quoteNo" label="报价单号" min-width="140" show-overflow-tooltip />
+          <el-table-column prop="customerName" label="客户" min-width="140" show-overflow-tooltip />
+          <el-table-column label="订单金额" width="120" align="right">
             <template #default="{ row }">
-              <el-tag :type="ORDER_STATUS_TAG[row.status] ?? 'info'" effect="light">
-                {{ ORDER_STATUS[row.status] ?? row.status }}
-              </el-tag>
+              <strong>{{ formatMoney(row.totalAmount) }}</strong>
             </template>
           </el-table-column>
-          <el-table-column label="创建时间" min-width="160">
+          <el-table-column label="状态" width="98">
+            <template #default="{ row }">
+              <span class="sq-status-dot" :class="`sq-status-dot--${ORDER_STATUS_TAG[row.status] ?? 'info'}`">
+                <i class="sq-status-dot__circle" :class="{ 'is-pulsing': row.status === 'PENDING' }" />
+                {{ ORDER_STATUS[row.status] ?? row.status }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="!compactViewport" label="创建时间" width="150">
             <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="170" fixed="right">
+          <el-table-column label="操作" width="130" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openDetail(row)">详情</el-button>
               <el-button
@@ -259,6 +301,16 @@ onMounted(() => {
         @retry="detail && loadDetail(detail.id)"
       >
         <template v-if="detail">
+          <div class="order-page__steps">
+            <el-alert v-if="detail.status === 'CANCELLED'" type="error" :closable="false" title="该订单已取消" />
+            <el-steps v-else :active="orderStep" finish-status="success" simple>
+              <el-step title="待确认" />
+              <el-step title="已确认" />
+              <el-step title="已发货" />
+              <el-step title="已完成" />
+            </el-steps>
+          </div>
+
           <el-descriptions :column="2" border class="order-page__detail-meta">
             <el-descriptions-item label="订单号">{{ detail.orderNo }}</el-descriptions-item>
             <el-descriptions-item label="报价单号">{{ detail.quoteNo }}</el-descriptions-item>
@@ -289,54 +341,31 @@ onMounted(() => {
           <h3 class="order-page__section-title">状态时间线</h3>
           <el-timeline class="order-page__timeline">
             <el-timeline-item
-              v-for="item in detail.statusTimeline"
+              v-for="item in visibleTimeline"
               :key="item.status"
               :type="TIMELINE_TYPE[item.status] ?? 'info'"
-              :timestamp="item.time ? formatDateTime(item.time) : '待处理'"
+              :hollow="!item.time"
+              :timestamp="item.time ? formatDateTime(item.time) : '当前待推进'"
               placement="top"
             >
               <span class="order-page__timeline-label">{{ ORDER_STATUS[item.status] ?? item.status }}</span>
             </el-timeline-item>
           </el-timeline>
 
-          <h3 class="order-page__section-title">状态操作</h3>
-          <div class="order-page__actions">
-            <el-button
-              type="primary"
-              :disabled="!canUpdate || !canConfirm"
-              title="仅待确认订单可确认"
-              @click="changeStatus('CONFIRMED')"
-            >
-              确认订单
-            </el-button>
-            <el-button
-              type="primary"
-              plain
-              :disabled="!canUpdate || !canShip"
-              title="仅已确认订单可发货"
-              @click="changeStatus('SHIPPED')"
-            >
-              发货
-            </el-button>
-            <el-button
-              type="success"
-              :disabled="!canUpdate || !canComplete"
-              title="仅已发货订单可完成"
-              @click="changeStatus('COMPLETED')"
-            >
-              完成订单
-            </el-button>
-            <el-button
-              type="danger"
-              plain
-              :disabled="!canUpdate || !canCancel"
-              title="仅待确认或已确认订单可取消"
-              @click="changeStatus('CANCELLED')"
-            >
-              取消订单
-            </el-button>
-          </div>
-          <p v-if="!canUpdate" class="order-page__hint">当前账号无订单状态更新权限。</p>
+          <template v-if="executableActions.length > 0">
+            <h3 class="order-page__section-title">推进订单</h3>
+            <div class="order-page__actions">
+              <el-button
+                v-for="action in executableActions"
+                :key="action.toStatus"
+                :type="action.type"
+                :plain="action.plain"
+                @click="changeStatus(action.toStatus)"
+              >
+                {{ action.label }}
+              </el-button>
+            </div>
+          </template>
         </template>
       </PageState>
     </el-drawer>
@@ -359,6 +388,7 @@ onMounted(() => {
 .order-page__heading p {
   margin: 0;
   color: var(--sq-color-text-secondary);
+  font-size: 13px;
 }
 
 .order-page__filters {
@@ -369,6 +399,10 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   margin-top: var(--sq-space-md);
+}
+
+.order-page__steps {
+  margin-bottom: 16px;
 }
 
 .order-page__detail-meta {
@@ -391,12 +425,6 @@ onMounted(() => {
 .order-page__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-}
-
-.order-page__hint {
-  margin-top: 8px;
-  color: var(--sq-color-text-secondary);
-  font-size: 12px;
+  gap: 10px;
 }
 </style>

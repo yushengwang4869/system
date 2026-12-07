@@ -59,6 +59,31 @@ const rules: FormRules = {
   basePrice: [{ required: true, message: '请输入基础价', trigger: 'blur' }]
 }
 
+const tierBars = computed(() => {
+  const valid = tiers.value
+    .filter((t) => typeof t.minQty === 'number' && typeof t.price === 'number')
+    .map((t) => ({
+      min: t.minQty as number,
+      max: t.maxQty,
+      price: t.price as number
+    }))
+    .sort((a, b) => a.min - b.min)
+  if (!valid.length) return []
+  const maxSpan = valid.reduce((acc, cur) => Math.max(acc, cur.max ?? cur.min + 20), 20)
+  const palette = ['#2563eb', '#0ea5e9', '#10b981', '#8b5cf6', '#f59e0b']
+  return valid.map((item, idx) => {
+    const end = item.max ?? maxSpan
+    const span = Math.max(4, end - item.min + 1)
+    return {
+      key: `${item.min}-${idx}`,
+      label: `${item.min}${item.max ? `-${item.max}` : '+'}件`,
+      price: `¥${item.price.toFixed(2)}`,
+      flex: span,
+      color: palette[idx % palette.length]
+    }
+  })
+})
+
 const categoryOptions = computed(() => {
   const options: { id: number; label: string }[] = []
   const walk = (list: CategoryVO[], depth: number): void => {
@@ -381,6 +406,17 @@ function close(): void {
 
         <el-divider content-position="left">阶梯价</el-divider>
         <div class="tier-editor">
+          <div v-if="tierBars.length" class="tier-visual" aria-label="阶梯价区间比例预览">
+            <div
+              v-for="bar in tierBars"
+              :key="bar.key"
+              class="tier-visual__seg"
+              :style="{ flex: bar.flex, background: bar.color }"
+            >
+              <span>{{ bar.label }}</span>
+              <strong>{{ bar.price }}</strong>
+            </div>
+          </div>
           <div class="tier-row tier-row--head">
             <span>起始数量</span>
             <span>结束数量（留空为不限）</span>
@@ -463,6 +499,31 @@ function close(): void {
 
 .tier-row--head {
   color: var(--sq-color-text-secondary);
+  font-size: 12px;
+}
+
+.tier-visual {
+  display: flex;
+  gap: 3px;
+  padding: 6px;
+  margin-bottom: 6px;
+  background: var(--sq-color-bg-soft);
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.tier-visual__seg {
+  display: flex;
+  min-width: 64px;
+  flex-direction: column;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.tier-visual__seg strong {
   font-size: 12px;
 }
 </style>

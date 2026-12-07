@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Collection } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type UploadFile } from 'element-plus'
 
@@ -136,8 +137,11 @@ onBeforeUnmount(stopPolling)
   <div class="kb-page">
     <div class="kb-page__head">
       <div>
-        <h1>知识库与评测</h1>
-        <p>上传产品手册、FAQ 或历史报价，AI 选型会引用这里的内容。</p>
+        <h1 class="sq-page-title">
+          <span class="sq-page-title__icon"><el-icon><Collection /></el-icon></span>
+          知识库
+        </h1>
+        <p>上传产品手册、FAQ 或历史报价，AI 智能选型实时引用向量检索结果。</p>
       </div>
       <div class="kb-page__actions">
         <el-button @click="load">刷新</el-button>
@@ -145,12 +149,6 @@ onBeforeUnmount(stopPolling)
         <el-button v-if="!isReadOnly" type="primary" @click="uploadVisible = true">上传文档</el-button>
       </div>
     </div>
-
-    <el-alert
-      type="info"
-      :closable="false"
-      title="评测报告、Recall@5 / MRR 与 bad case 管理为二期入口，当前先提供文档管理与索引状态。"
-    />
 
     <div class="kb-page__filter">
       <el-select v-model="status" placeholder="全部状态" clearable style="width: 180px" @change="load">
@@ -171,11 +169,29 @@ onBeforeUnmount(stopPolling)
         <el-table-column label="来源" width="110">
           <template #default="{ row }">{{ SOURCE[row.sourceType] ?? row.sourceType }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="135">
           <template #default="{ row }">
-            <el-tag :type="STATUS[row.status]?.type ?? 'info'">
-              {{ STATUS[row.status]?.label ?? row.status }}
-            </el-tag>
+            <div class="kb-status">
+              <span
+                class="sq-status-dot"
+                :class="`sq-status-dot--${STATUS[row.status]?.type ?? 'info'}`"
+              >
+                <i
+                  class="sq-status-dot__circle"
+                  :class="{ 'is-pulsing': ['INDEXING', 'PENDING'].includes(row.status) }"
+                />
+                {{ STATUS[row.status]?.label ?? row.status }}
+              </span>
+              <el-progress
+                v-if="['INDEXING', 'PENDING'].includes(row.status)"
+                :percentage="row.status === 'INDEXING' ? 68 : 25"
+                :indeterminate="true"
+                :show-text="false"
+                :stroke-width="4"
+                status="warning"
+                class="kb-status__bar"
+              />
+            </div>
           </template>
         </el-table-column>
         <el-table-column prop="chunkCount" label="分块数" width="80" />
@@ -248,4 +264,6 @@ onBeforeUnmount(stopPolling)
 .kb-page__actions { display: flex; gap: 8px; }
 .kb-page__filter { display: flex; justify-content: flex-end; margin: 16px 0 10px; }
 .kb-page__pager { justify-content: center; margin-top: 18px; }
+.kb-status { display: flex; flex-direction: column; gap: 4px; }
+.kb-status__bar { width: 96px; }
 </style>

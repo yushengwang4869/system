@@ -1,12 +1,51 @@
 :root {
   --el-color-primary: var(--sq-color-primary);
+  --el-color-primary-light-3: #4f83f1;
+  --el-color-primary-light-5: #7ba3f5;
+  --el-color-primary-light-7: #a9c2f8;
+  --el-color-primary-light-8: #c7d6fa;
+  --el-color-primary-light-9: #e8effd;
   --el-color-success: var(--sq-color-success);
   --el-color-warning: var(--sq-color-warning);
   --el-color-danger: var(--sq-color-danger);
-  --el-border-radius-base: var(--sq-radius-sm);
+  --el-border-radius-base: 8px;
+  --el-card-border-radius: 12px;
+  --el-box-shadow-light: 0 2px 10px rgba(15, 23, 42, 0.05);
   --el-font-family: var(--sq-font-family);
 }
 
 .el-button {
   font-weight: 500;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.el-button--primary:not(.is-link):not(.is-plain):not(.is-disabled):hover {
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25);
+}
+
+.el-card {
+  border: 1px solid #eef2f7;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.el-table th.el-table__cell {
+  background: var(--sq-color-bg-soft);
+  color: #334155;
+  font-weight: 600;
+}
+
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background: #fafcff;
+}
+
+.el-dialog {
+  border-radius: var(--sq-radius-lg);
+}
+
+.el-drawer__header {
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #eef2f7;
+  font-weight: 600;
 }

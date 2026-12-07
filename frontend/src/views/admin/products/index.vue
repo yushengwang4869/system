@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Box } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
 
@@ -185,7 +186,10 @@ onMounted(() => {
   <div class="product-page">
     <div class="product-page__head">
       <div>
-        <h1>商品管理</h1>
+        <h1 class="sq-page-title">
+          <span class="sq-page-title__icon"><el-icon><Box /></el-icon></span>
+          商品管理
+        </h1>
         <p>维护商品分类、商品资料、阶梯价与图片，支持 Excel 批量导入。</p>
       </div>
       <div class="product-page__actions">
@@ -244,7 +248,7 @@ onMounted(() => {
           :skeleton-rows="6"
           @retry="loadProducts"
         >
-          <el-table :data="products" size="default">
+          <el-table :data="products" size="small">
             <el-table-column label="主图" width="72">
               <template #default="{ row }">
                 <el-image

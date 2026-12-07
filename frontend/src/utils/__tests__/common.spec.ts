@@ -63,16 +63,18 @@ describe('device utils', () => {
     Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: originalMemory })
   })
 
-  it('跟随系统减少动效设置', () => {
+  it('读取系统减少动效偏好，但不再一刀切误判为低端设备', () => {
     expect(prefersReducedMotion()).toBe(false)
     window.matchMedia = vi.fn().mockReturnValue({ matches: true }) as unknown as typeof window.matchMedia
     expect(prefersReducedMotion()).toBe(true)
-    expect(isLowEndDevice()).toBe(true)
+    expect(isLowEndDevice()).toBe(false)
   })
 
-  it('低核心或低内存判定为低端设备', () => {
+  it('仅极低核心或极低内存判定为低端设备', () => {
     expect(isLowEndDevice()).toBe(false)
     Object.defineProperty(navigator, 'hardwareConcurrency', { configurable: true, value: 4 })
+    expect(isLowEndDevice()).toBe(false)
+    Object.defineProperty(navigator, 'hardwareConcurrency', { configurable: true, value: 2 })
     expect(isLowEndDevice()).toBe(true)
   })
 })

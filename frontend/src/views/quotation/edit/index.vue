@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeft, Document } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -6,6 +7,7 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { customerApi, type CustomerVO } from '@/api/customer'
 import { quotationApi, type QuotationDetail, type QuotationSaveReq } from '@/api/quotation'
 import PageState from '@/components/base/PageState.vue'
+import RollingNumber from '@/components/base/RollingNumber.vue'
 import { usePermissionStore } from '@/stores/permission'
 import { consumeAiPlan } from '@/utils/aiPrefill'
 import { formatDateTime } from '@/utils/date'
@@ -50,6 +52,24 @@ const canEdit = computed(() => isNew.value
   ? permissionStore.hasPermission('quotation:create')
   : permissionStore.hasPermission('quotation:update') && isQuotationEditable(status.value))
 const totals = computed(() => calculateTotals(form.items, form.discountRate, form.taxRate))
+const taxAmount = computed(() => Math.max(0, totals.value.finalAmount - totals.value.totalAmount))
+
+const activeStep = computed(() => {
+  switch (status.value) {
+    case 'DRAFT':
+    case 'REJECTED':
+      return 0
+    case 'PENDING':
+    case 'TIMEOUT':
+      return 1
+    case 'APPROVED':
+      return 2
+    case 'CONVERTED':
+      return 3
+    default:
+      return 0
+  }
+})
 
 async function applyDetail(value: QuotationDetail): Promise<void> {
   ready.value = false
@@ -167,8 +187,14 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   <div class="quotation-edit">
     <div class="quotation-edit__heading">
       <div>
-        <el-button link @click="router.push('/quotations')">返回列表</el-button>
-        <h1>{{ isNew ? '新建报价' : detail?.quoteNo }}</h1>
+        <el-button link @click="router.push('/quotations')">
+          <el-icon><ArrowLeft /></el-icon>
+          返回列表
+        </el-button>
+        <h1 class="sq-page-title">
+          <span class="sq-page-title__icon"><el-icon><Document /></el-icon></span>
+          {{ isNew ? '新建报价' : detail?.quoteNo }}
+        </h1>
         <p v-if="detail">{{ detail.customerName }} · {{ QUOTATION_STATUS[status] }} · 更新于 {{ formatDateTime(detail.updatedAt) }}</p>
       </div>
       <div class="quotation-edit__actions">
@@ -178,31 +204,56 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
           <el-button :loading="exporting === 'pdf'" @click="exportFile('pdf')">导出 PDF</el-button>
         </template>
         <el-button v-if="quotationId && permissionStore.hasPermission('quotation:share') && ['DRAFT','APPROVED'].includes(status)" @click="shareVisible = true">分享</el-button>
-        <el-tooltip v-if="permissionStore.hasPermission('quotation:submit') && isQuotationEditable(status)" content="提交审批将在 T40 后端能力就绪后开放">
-          <span><el-button disabled>提交审批</el-button></span>
-        </el-tooltip>
         <el-button v-if="canEdit" type="primary" :loading="saving" @click="save">{{ isNew ? '创建草稿' : '保存修改' }}</el-button>
       </div>
     </div>
 
-    <el-alert v-if="!isNew && !canEdit" type="info" :closable="false" title="当前状态为只读，可查看、导出或使用允许的状态操作" />
+    <el-card shadow="never" class="quotation-edit__steps">
+      <el-steps :active="activeStep" finish-status="success" simple>
+        <el-step title="草稿拟定" />
+        <el-step title="审批流转" />
+        <el-step title="已通过" />
+        <el-step title="已转订单" />
+      </el-steps>
+    </el-card>
+
+    <el-alert v-if="!isNew && !canEdit" type="info" :closable="false" class="quotation-edit__alert" title="当前状态为只读，可查看、导出或使用允许的状态操作" />
+
     <PageState :loading="loading" :error="error" :skeleton-rows="7" @retry="load">
       <el-card shadow="never" class="quotation-edit__card">
         <el-form ref="formRef" :model="form" :rules="rules" label-width="95px" :disabled="!canEdit">
           <el-row :gutter="20">
             <el-col :span="12"><el-form-item label="方案名称" prop="title"><el-input v-model="form.title" maxlength="64" show-word-limit /></el-form-item></el-col>
             <el-col :span="12"><el-form-item label="客户" prop="customerId"><el-select v-model="form.customerId" filterable style="width: 100%"><el-option v-for="item in customers" :key="item.id" :value="item.id" :label="item.name" /></el-select></el-form-item></el-col>
-            <el-col :span="8"><el-form-item label="整单折扣"><el-input-number v-model="form.discountRate" :min="0.7" :max="1" :step="0.01" :precision="3" /></el-form-item></el-col>
+            <el-col :span="8">
+              <el-form-item label="整单折扣">
+                <div class="quotation-edit__slider">
+                  <el-slider v-model="form.discountRate" :min="0.7" :max="1" :step="0.01" />
+                  <span class="quotation-edit__slider-val">{{ (form.discountRate * 100).toFixed(0) }}%</span>
+                </div>
+              </el-form-item>
+            </el-col>
             <el-col :span="8"><el-form-item label="税率"><el-input-number v-model="form.taxRate" :min="0" :max="0.3" :step="0.01" :precision="3" /></el-form-item></el-col>
             <el-col :span="8"><el-form-item label="有效期"><el-date-picker v-model="form.validUntil" type="date" value-format="YYYY-MM-DD" style="width: 100%" /></el-form-item></el-col>
           </el-row>
         </el-form>
       </el-card>
       <el-card shadow="never" class="quotation-edit__card"><QuotationItemsEditor v-model:items="form.items" :can-edit="canEdit" /></el-card>
-      <el-card shadow="never" class="quotation-edit__total">
-        <span>未税金额 {{ formatMoney(totals.totalAmount) }}</span>
-        <div>含税总价 <strong>{{ formatMoney(totals.finalAmount) }}</strong></div>
-      </el-card>
+
+      <div class="quotation-edit__sticky-total">
+        <div class="quotation-edit__total-item">
+          <span>未税金额</span>
+          <strong><RollingNumber :value="totals.totalAmount" :formatter="formatMoney" :duration="420" /></strong>
+        </div>
+        <div class="quotation-edit__total-item">
+          <span>税额</span>
+          <strong><RollingNumber :value="taxAmount" :formatter="formatMoney" :duration="420" /></strong>
+        </div>
+        <div class="quotation-edit__total-main">
+          <span>含税总价</span>
+          <strong><RollingNumber :value="totals.finalAmount" :formatter="formatMoney" :duration="480" /></strong>
+        </div>
+      </div>
     </PageState>
     <ShareDialog v-model="shareVisible" :quotation-id="quotationId" />
     <VersionDrawer v-if="quotationId" v-model="versionVisible" :quotation-id="quotationId" @rollback="rollback" />
@@ -210,13 +261,66 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 </template>
 
 <style scoped>
-.quotation-edit__heading { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; margin-bottom: 18px; }
-.quotation-edit__heading h1 { margin-top: 6px; font-size: 24px; }
-.quotation-edit__heading p { margin-top: 6px; color: var(--sq-color-text-secondary); }
+.quotation-edit { padding-bottom: 12px; }
+.quotation-edit__heading { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
+.quotation-edit__heading h1 { margin-top: 6px; font-size: 22px; }
+.quotation-edit__heading p { margin-top: 6px; color: var(--sq-color-text-secondary); font-size: 13px; }
 .quotation-edit__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .quotation-edit__actions :deep(.el-button) { margin-left: 0; }
+.quotation-edit__steps { margin-bottom: 14px; }
+.quotation-edit__alert { margin-bottom: 14px; }
 .quotation-edit__card { margin-top: 16px; }
-.quotation-edit__total { display: flex; align-items: center; justify-content: flex-end; margin-top: 16px; }
-.quotation-edit__total :deep(.el-card__body) { display: flex; gap: 40px; align-items: center; }
-.quotation-edit__total strong { margin-left: 12px; color: var(--sq-color-danger); font-size: 26px; }
+.quotation-edit__slider { display: flex; align-items: center; gap: 12px; width: 100%; }
+.quotation-edit__slider :deep(.el-slider) { flex: 1; }
+.quotation-edit__slider-val {
+  min-width: 46px;
+  text-align: right;
+  font-weight: 600;
+  color: var(--sq-color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.quotation-edit__sticky-total {
+  position: sticky;
+  bottom: 12px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 28px;
+  margin-top: 18px;
+  padding: 16px 24px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #dbe4f0;
+  border-radius: var(--sq-radius-md);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.1);
+}
+
+.quotation-edit__total-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--sq-color-text-secondary);
+  font-size: 13px;
+}
+
+.quotation-edit__total-item strong {
+  color: #0f172a;
+  font-size: 16px;
+}
+
+.quotation-edit__total-main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 14px;
+  color: #334155;
+}
+
+.quotation-edit__total-main strong {
+  color: var(--sq-color-danger);
+  font-size: 26px;
+  font-weight: 700;
+}
 </style>

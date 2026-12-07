@@ -133,13 +133,13 @@ MySQL 初始化脚本只在数据卷第一次创建时执行。需要重新初�
 - 应用镜像：后端 `backend/Dockerfile`（Maven 构建 + JRE 运行）、AI `ai-service/Dockerfile`、前端 `frontend/Dockerfile`（Vite 构建 + Nginx）。Nginx 配置见 `frontend/nginx.conf`，SSE 已关闭缓冲。
 - 国内构建默认使用 PyPI 清华源、npm 华为/淘宝镜像、Maven 阿里云镜像；海外环境可删除 `backend/maven-settings.xml` 或通过 `.env` 覆盖 `PIP_INDEX_URL` / `NPM_REGISTRY`。
 
-## 9. 2C4G 资源限制
+## 9. 2C4G / 4C4G 资源限制
 
-Compose 已为 8 个容器设置内存上限，总和不高于 3.3G，预留系统开销：
+Compose 已为 8 个容器设置内存上限（合计 3392m，约 3.31G），预留系统开销，可稳定运行于 2C4G 或 4C4G 单机：
 
 | 容器 | 上限 | 容器 | 上限 |
 | --- | --- | --- | --- |
-| MySQL | 640m | 后端 | 576m |
+| MySQL | 768m | 后端 | 576m |
 | Redis | 192m | AI 服务 | 768m |
 | RabbitMQ | 384m | 前端 Nginx | 64m |
 | MinIO | 256m | Qdrant | 384m |

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Check, Close, UserFilled } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 
@@ -30,6 +31,12 @@ const rolesError = ref('')
 const roleNames = computed(() =>
   Object.fromEntries(roles.value.map((role) => [role.code, role.name]))
 )
+
+const allPermissions = computed(() => {
+  const set = new Set<string>()
+  roles.value.forEach((role) => role.permissions.forEach((p) => set.add(p)))
+  return [...set].sort()
+})
 
 const users = ref<SysUserVO[]>([])
 const userLoading = ref(false)
@@ -266,8 +273,11 @@ onMounted(() => {
   <div class="system-page">
     <div class="system-page__head">
       <div>
-        <h1>用户与权限</h1>
-        <p>管理账号、查看角色权限与操作日志，仅管理员可用。</p>
+        <h1 class="sq-page-title">
+          <span class="sq-page-title__icon"><el-icon><UserFilled /></el-icon></span>
+          用户与权限
+        </h1>
+        <p>管理账号、查看 RBAC 角色权限矩阵与操作日志，仅管理员可用。</p>
       </div>
     </div>
 
@@ -351,7 +361,7 @@ onMounted(() => {
         />
       </el-tab-pane>
 
-      <el-tab-pane v-if="canRole" label="角色权限" name="roles">
+      <el-tab-pane v-if="canRole" label="角色权限矩阵" name="roles">
         <PageState
           :loading="rolesLoading"
           :error="rolesError"
@@ -360,30 +370,36 @@ onMounted(() => {
           :skeleton-rows="5"
           @retry="loadRoles"
         >
-          <el-table :data="roles" size="default">
-            <el-table-column prop="code" label="角色编码" width="130" />
-            <el-table-column prop="name" label="角色名称" width="130" />
-            <el-table-column prop="description" label="说明" min-width="180" show-overflow-tooltip />
-            <el-table-column label="状态" width="90">
-              <template #default="{ row }">
-                <el-tag :type="row.status === 1 ? 'success' : 'info'">
-                  {{ row.status === 1 ? '启用' : '停用' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="权限" min-width="240">
-              <template #default="{ row }">
-                <div class="role-perms">
-                  <el-tag v-for="code in row.permissions.slice(0, 4)" :key="code" size="small">
-                    {{ code }}
-                  </el-tag>
-                  <el-tag v-if="row.permissions.length > 4" size="small" type="info">
-                    +{{ row.permissions.length - 4 }}
-                  </el-tag>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
+          <div class="role-cards">
+            <div v-for="role in roles" :key="role.code" class="role-card">
+              <div class="role-card__head">
+                <strong>{{ role.name }}</strong>
+                <el-tag size="small" :type="role.status === 1 ? 'success' : 'info'">{{ role.code }}</el-tag>
+              </div>
+              <p>{{ role.description || '系统角色' }}</p>
+              <span class="role-card__count">拥有 {{ role.permissions.length }} 项权限</span>
+            </div>
+          </div>
+
+          <div class="perm-matrix-wrap">
+            <table class="perm-matrix">
+              <thead>
+                <tr>
+                  <th>权限点</th>
+                  <th v-for="role in roles" :key="role.code">{{ role.name }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="perm in allPermissions" :key="perm">
+                  <td class="perm-matrix__code"><code>{{ perm }}</code></td>
+                  <td v-for="role in roles" :key="`${role.code}-${perm}`" class="perm-matrix__cell">
+                    <el-icon v-if="role.permissions.includes(perm)" class="perm-matrix__yes"><Check /></el-icon>
+                    <el-icon v-else class="perm-matrix__no"><Close /></el-icon>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </PageState>
       </el-tab-pane>
 
@@ -550,5 +566,88 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+.role-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.role-card {
+  padding: 12px 14px;
+  background: var(--sq-color-bg-soft);
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.role-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.role-card p {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--sq-color-text-secondary);
+}
+
+.role-card__count {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sq-color-primary);
+}
+
+.perm-matrix-wrap {
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.perm-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.perm-matrix th,
+.perm-matrix td {
+  padding: 9px 12px;
+  border-bottom: 1px solid #eef2f7;
+  text-align: center;
+}
+
+.perm-matrix th:first-child,
+.perm-matrix td:first-child {
+  text-align: left;
+}
+
+.perm-matrix thead th {
+  background: var(--sq-color-bg-soft);
+  font-weight: 600;
+  color: #334155;
+}
+
+.perm-matrix__code code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  font-size: 12px;
+  color: #0f172a;
+}
+
+.perm-matrix__yes {
+  color: var(--sq-color-success);
+  font-size: 16px;
+}
+
+.perm-matrix__no {
+  color: #cbd5e1;
+  font-size: 14px;
 }
 </style>

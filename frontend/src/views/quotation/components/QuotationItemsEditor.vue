@@ -102,14 +102,15 @@ onMounted(async () => {
       <h2>报价明细</h2>
       <el-button v-if="canEdit" type="primary" plain @click="addItem">添加商品</el-button>
     </div>
-    <el-table :data="items" row-key="key" empty-text="请添加报价商品">
-      <el-table-column label="商品" min-width="250">
+    <el-table :data="items" size="small" row-key="key" empty-text="请添加报价商品">
+      <el-table-column label="商品" min-width="200">
         <template #default="{ row }">
           <el-select
             v-if="canEdit"
             v-model="row.productId"
             :loading="loading"
             filterable
+            size="small"
             placeholder="请选择商品"
             style="width: 100%"
             @change="recalculate(row)"
@@ -126,46 +127,50 @@ onMounted(async () => {
           <span v-if="!canEdit">{{ row.productName }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="单位" width="70" align="center">
+      <el-table-column label="单位" width="56" align="center">
         <template #default="{ row }">{{ row.unit || '-' }}</template>
       </el-table-column>
-      <el-table-column label="数量" width="140">
+      <el-table-column label="数量" width="118">
         <template #default="{ row }">
           <el-input-number
             v-model="row.qty"
+            size="small"
             :disabled="!canEdit"
             :min="productForRow(row)?.minQty ?? 1"
             :max="productForRow(row)?.maxQty ?? undefined"
             :precision="0"
-            style="width: 120px"
+            style="width: 98px"
             @change="recalculate(row)"
           />
         </template>
       </el-table-column>
-      <el-table-column label="行折扣" width="140">
+      <el-table-column label="行折扣" width="118">
         <template #default="{ row }">
           <el-input-number
             v-model="row.discountRate"
+            size="small"
             :disabled="!canEdit"
             :min="0.7"
             :max="1"
             :step="0.01"
             :precision="3"
-            style="width: 120px"
+            style="width: 98px"
             @change="recalculate(row)"
           />
         </template>
       </el-table-column>
-      <el-table-column label="阶梯价" width="120" align="right">
+      <el-table-column label="阶梯价" width="105" align="right">
         <template #default="{ row }">{{ formatMoney(row.listPrice) }}</template>
       </el-table-column>
-      <el-table-column label="折后单价" width="120" align="right">
+      <el-table-column label="折后单价" width="105" align="right">
         <template #default="{ row }">{{ formatMoney(row.unitPrice) }}</template>
       </el-table-column>
-      <el-table-column label="小计" width="130" align="right">
-        <template #default="{ row }">{{ formatMoney(row.subtotal) }}</template>
+      <el-table-column label="小计" width="115" align="right">
+        <template #default="{ row }">
+          <strong class="items-editor__subtotal">{{ formatMoney(row.subtotal) }}</strong>
+        </template>
       </el-table-column>
-      <el-table-column v-if="canEdit" label="操作" width="70" fixed="right">
+      <el-table-column v-if="canEdit" label="操作" width="64" fixed="right">
         <template #default="{ row }">
           <el-button link type="danger" @click="removeItem(row.key)">删除</el-button>
         </template>
@@ -185,6 +190,11 @@ onMounted(async () => {
 
 .items-editor__heading h2 {
   font-size: 17px;
+}
+
+.items-editor__subtotal {
+  font-variant-numeric: tabular-nums;
+  color: #0f172a;
 }
 
 .items-editor__hint {

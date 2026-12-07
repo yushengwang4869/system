@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Key, Lock, User } from '@element-plus/icons-vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -6,8 +7,30 @@ import { useRoute, useRouter } from 'vue-router'
 import { authApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
 
-const DEMO_ACCOUNT = 'admin_view'
-const DEMO_PASSWORD = 'Demo@123456'
+interface DemoPreset {
+  key: 'admin' | 'viewer'
+  label: string
+  role: string
+  username: string
+  password: string
+}
+
+const DEMO_PRESETS: DemoPreset[] = [
+  {
+    key: 'admin',
+    label: '管理员',
+    role: '全量功能演示',
+    username: 'admin_view',
+    password: 'Demo@123456'
+  },
+  {
+    key: 'viewer',
+    label: '只读访客',
+    role: '安全只读浏览',
+    username: 'demo',
+    password: 'Demo@123456'
+  }
+]
 
 interface LoginForm {
   username: string
@@ -23,8 +46,8 @@ const captchaImage = ref('')
 const loginError = ref('')
 
 const form = reactive<LoginForm>({
-  username: DEMO_ACCOUNT,
-  password: DEMO_PASSWORD,
+  username: DEMO_PRESETS[0].username,
+  password: DEMO_PRESETS[0].password,
   captcha: ''
 })
 
@@ -37,6 +60,13 @@ const rules: FormRules<LoginForm> = {
 const authStore = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+
+function applyPreset(preset: DemoPreset): void {
+  form.username = preset.username
+  form.password = preset.password
+  loginError.value = ''
+  ElMessage.info(`已填充${preset.label}账号（${preset.username}）`)
+}
 
 async function loadCaptcha(): Promise<void> {
   captchaLoading.value = true
@@ -74,7 +104,6 @@ async function handleSubmit(): Promise<void> {
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/home'
     await router.replace(redirect)
   } catch (reason) {
-    // 验证码一次性，登录失败后立即刷新
     form.captcha = ''
     loginError.value = resolveLoginError(reason)
     await loadCaptcha()
@@ -95,21 +124,33 @@ function resolveLoginError(reason: unknown): string {
 }
 
 onMounted(() => {
-  form.username = DEMO_ACCOUNT
-  form.password = DEMO_PASSWORD
+  form.username = DEMO_PRESETS[0].username
+  form.password = DEMO_PRESETS[0].password
   void loadCaptcha()
 })
 </script>
 
 <template>
   <div class="login">
-    <h2 class="login__title">登录</h2>
+    <div class="login__head">
+      <h2 class="login__title">欢迎登录</h2>
+      <span class="login__accent" />
+      <p class="login__subtitle">选择体验身份或输入账号进入工作台</p>
+    </div>
 
-    <p class="login__notice">
-      管理员展示账号：admin_view<br />
-      用户展示账号：demo<br />
-      密码统一为：Demo@123456
-    </p>
+    <div class="login__chips" role="group" aria-label="演示账号快捷填充">
+      <button
+        v-for="preset in DEMO_PRESETS"
+        :key="preset.key"
+        type="button"
+        class="login__chip"
+        :class="{ 'is-active': form.username === preset.username }"
+        @click="applyPreset(preset)"
+      >
+        <strong>{{ preset.label }}</strong>
+        <small>{{ preset.username }} · {{ preset.role }}</small>
+      </button>
+    </div>
 
     <el-alert
       v-if="loginError"
@@ -128,16 +169,25 @@ onMounted(() => {
       @submit.prevent="handleSubmit"
     >
       <el-form-item label="用户名" prop="username">
-        <el-input v-model="form.username" placeholder="请输入用户名" />
+        <el-input v-model="form.username" size="large" placeholder="请输入用户名" :prefix-icon="User" />
       </el-form-item>
       <el-form-item label="密码" prop="password">
-        <el-input v-model="form.password" type="password" placeholder="请输入密码" show-password />
+        <el-input
+          v-model="form.password"
+          size="large"
+          type="password"
+          placeholder="请输入密码"
+          :prefix-icon="Lock"
+          show-password
+        />
       </el-form-item>
       <el-form-item label="验证码" prop="captcha">
         <div class="login__captcha">
           <el-input
             v-model="form.captcha"
+            size="large"
             placeholder="请输入算式结果"
+            :prefix-icon="Key"
             maxlength="8"
             @keyup.enter="handleSubmit"
           />
@@ -155,8 +205,8 @@ onMounted(() => {
           </button>
         </div>
       </el-form-item>
-      <el-button type="primary" :loading="submitting" class="login__submit" @click="handleSubmit">
-        登录
+      <el-button type="primary" size="large" :loading="submitting" class="login__submit" @click="handleSubmit">
+        立即登录
       </el-button>
     </el-form>
   </div>
@@ -165,31 +215,85 @@ onMounted(() => {
 <style scoped>
 .login {
   width: 100%;
-  max-width: 360px;
+}
+
+.login__head {
+  margin-bottom: 18px;
 }
 
 .login__title {
-  font-size: 24px;
-  font-weight: 600;
+  font-size: 26px;
+  font-weight: 700;
+  color: #0f172a;
 }
 
-.login__notice {
-  margin: 8px 0 24px;
-  padding: 10px 12px;
-  border-radius: var(--sq-radius-sm);
-  background: rgba(37, 99, 235, 0.08);
-  color: var(--sq-color-primary);
+.login__accent {
+  display: block;
+  width: 44px;
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: var(--sq-gradient-primary);
+}
+
+.login__subtitle {
+  margin-top: 10px;
+  color: var(--sq-color-text-secondary);
   font-size: 13px;
-  line-height: 1.6;
+}
+
+.login__chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.login__chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  text-align: left;
+  border: 1px solid #dbe4f0;
+  border-radius: 10px;
+  background: var(--sq-color-bg-soft);
+  cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.login__chip:hover {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.login__chip.is-active {
+  border-color: var(--sq-color-primary);
+  background: var(--sq-color-primary-soft);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
+}
+
+.login__chip strong {
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.login__chip small {
+  font-size: 11px;
+  color: var(--sq-color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .login__error {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .login__captcha {
   display: flex;
   width: 100%;
+  align-items: center;
   gap: 8px;
 }
 
@@ -201,11 +305,17 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid var(--sq-color-border);
-  border-radius: var(--sq-radius-sm);
+  border: 1px solid #dbe4f0;
+  border-radius: 8px;
   background: #f5f7fa;
   cursor: pointer;
   overflow: hidden;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.login__captcha-image:hover:not(:disabled) {
+  border-color: var(--sq-color-primary);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
 }
 
 .login__captcha-image:disabled {
@@ -225,5 +335,10 @@ onMounted(() => {
 
 .login__submit {
   width: 100%;
+  height: 44px;
+  margin-top: 4px;
+  font-size: 15px;
+  background: var(--sq-gradient-primary);
+  border: none;
 }
 </style>
