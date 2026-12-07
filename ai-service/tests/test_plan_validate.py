@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from app.graph.intent import rule_intent
+import asyncio
+
+import pytest
+
+from app.graph.intent import parse_intent, rule_intent
+from app.graph.nodes import compose_plan
 from app.graph.validator import validate_plan
 
 
@@ -17,6 +22,59 @@ def test_rule_intent_extracts_people_and_budget() -> None:
 
 def test_rule_intent_needs_clarify() -> None:
     assert rule_intent("你好").need_clarify
+
+
+@pytest.mark.asyncio
+async def test_parse_intent_fast_path_skips_llm(monkeypatch) -> None:
+    def fail_client():
+        raise AssertionError("明确需求不应调用 LLM")
+
+    monkeypatch.setattr("app.graph.intent.get_llm_client", fail_client)
+    intent = await parse_intent("需要体能考核设备")
+    assert "体能" in intent.requirements
+    assert not intent.need_clarify
+
+
+@pytest.mark.asyncio
+async def test_compose_emits_grounded_delta_before_plan(monkeypatch) -> None:
+    events = []
+
+    async def emit(event, data):
+        events.append((event, data))
+
+    async def fake_plan(state, context):
+        assert [event for event, _ in events] == ["stage", "delta"]
+        assert "考核系统" in events[-1][1]["text"]
+        return [{"product_id": 1001, "qty": 1, "reason": "匹配需求"}], []
+
+    monkeypatch.setattr(compose_plan, "_generate_plan", fake_plan)
+    result = await compose_plan.compose_plan_node(
+        {
+            "message": "需要体能考核设备",
+            "candidates": [{"productId": 1001, "title": "考核系统", "content": "体能考核"}],
+            "emit": emit,
+        }
+    )
+    assert "考核系统" in result["reply"]
+    assert result["raw_items"][0]["product_id"] == 1001
+
+
+@pytest.mark.asyncio
+async def test_compose_plan_timeout_uses_rule_fallback(monkeypatch) -> None:
+    async def slow_plan(state, context):
+        await asyncio.sleep(1)
+        return [], []
+
+    monkeypatch.setattr(compose_plan, "_generate_plan", slow_plan)
+    monkeypatch.setattr(compose_plan, "PLAN_TIMEOUT_SECONDS", 0.001)
+    result = await compose_plan.compose_plan_node(
+        {
+            "message": "需要体能考核设备",
+            "candidates": [{"productId": 1001, "title": "考核系统", "content": "体能考核"}],
+        }
+    )
+    assert result["raw_items"] == []
+    assert "考核系统" in result["reply"]
 
 
 def _products() -> dict[int, dict]:

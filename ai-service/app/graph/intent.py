@@ -115,8 +115,10 @@ def merge_intent(primary: Intent, fallback: Intent) -> Intent:
 
 
 async def parse_intent(message: str, history: list[dict[str, str]] | None = None) -> Intent:
-    """调用 LLM 解析槽位，任何失败均退回规则解析。"""
+    """明确需求直接规则解析；模糊需求使用 LLM，失败退回规则。"""
     fallback = rule_intent(message)
+    if not fallback.need_clarify:
+        return fallback
     try:
         client = get_llm_client()
         messages = [{"role": "system", "content": INTENT_SYSTEM}]

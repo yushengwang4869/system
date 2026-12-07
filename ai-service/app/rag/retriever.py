@@ -37,8 +37,9 @@ class HybridRetriever:
         limit = top_k or self.settings.retrieval_top_k
         final_k = rerank_top_k or self.settings.rerank_top_k
 
-        dense = await self._dense(text, limit)
-        sparse = await asyncio.to_thread(bm25_index.search, text, limit)
+        dense, sparse = await asyncio.gather(
+            self._dense(text, limit), asyncio.to_thread(bm25_index.search, text, limit)
+        )
         dense_ids = [item["id"] for item in dense]
         sparse_ids = [item_id for item_id, _ in sparse]
         if not dense_ids and not sparse_ids:

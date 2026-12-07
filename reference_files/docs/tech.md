@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.1 |
+| 文档版本 | v1.2 |
 | 编写日期 | 2026-12-04 |
 | 文档定位 | 技术实现与代码约束的唯一依据 |
 | 关联文档 | `spec.md`（产品行为）、`schema.md`（数据与接口）、`tasks.md`（任务）、`agent.md`（协作规则） |
@@ -446,6 +446,8 @@ data: {"conversationId":12,"messageId":38}
 规则：
 
 - 心跳每 15 秒发送 `event: heartbeat`。
+- 明确需求优先用规则解析槽位，模糊需求保留 LLM 解析；dense 与 BM25 并行召回后执行 RRF/Rerank。
+- 首个 `delta` 必须是由真实检索证据生成的推荐说明；结构化方案 LLM 超过 10 秒时沿用规则推荐并标记 `ruleBased`，不得以 stage/heartbeat 冒充首字。
 - 总时长上限 60 秒；超时发送 `error` 后关闭。
 - Nginx 必须 `proxy_buffering off`、`X-Accel-Buffering: no`。
 - 前端使用 `fetch` + `ReadableStream` 读取，以便携带 Authorization 头；不用 `EventSource`。
@@ -698,3 +700,4 @@ cd docker && docker compose up -d --build
 | --- | --- | --- |
 | v1.0 | 2026-12-04 | 首版定稿候选：锁定技术栈与版本、禁用项、目录、命名、组件/状态/接口/错误/测试规范 |
 | v1.1 | 2026-12-07 | T72/T73 同步八容器生产部署、2C4G 内存上限、Nginx SSE 反代及应用端口/构建镜像源配置 |
+| v1.2 | 2026-12-07 | T74 明确规则意图快速路径、dense/BM25 并行召回、检索证据首 delta 与结构化方案 10 秒规则兜底 |
