@@ -59,7 +59,11 @@ services:
       - smartquote
 
   rabbitmq:
-    image: rabbitmq:3.13-management-alpine
+    build:
+      context: ./rabbitmq
+      args:
+        PLUGIN_VERSION: "3.13.0"
+    image: smartquote-rabbitmq:3.13
     container_name: smartquote-rabbitmq
     # restart: unless-stopped
     restart: "no"
@@ -72,8 +76,6 @@ services:
       - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
-      # 延迟消息插件按需启用，见 README；确认镜像包含插件后再取消下一行注释
-      # - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 15s
