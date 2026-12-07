@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { authApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
 
-const DEMO_ACCOUNT = 'demo'
+const DEMO_ACCOUNT = 'admin_view'
 const DEMO_PASSWORD = 'Demo@123456'
 
 interface LoginForm {
@@ -106,7 +106,9 @@ onMounted(() => {
     <h2 class="login__title">登录</h2>
 
     <p class="login__notice">
-      该系统仅作展示，表单中为展示用账号，填写验证码后点击‘登录’按钮即可
+      管理员展示账号：admin_view<br />
+      用户展示账号：demo<br />
+      密码统一为：Demo@123456
     </p>
 
     <el-alert
