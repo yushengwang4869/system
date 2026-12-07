@@ -24,7 +24,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
     private final OperLogInterceptor operLogInterceptor;
     private final PermissionInterceptor permissionInterceptor;
 
-    @Value("${smartquote.cors.allowed-origins:http://localhost:5173}")
+    @Value("${smartquote.cors.allowed-origins:http://localhost:5173,http://127.0.0.1:5173}")
     private String allowedOrigins;
 
     @Override

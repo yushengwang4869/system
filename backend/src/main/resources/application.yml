@@ -76,7 +76,7 @@ smartquote:
     secret-key: ${MINIO_SECRET_KEY:smartquote_minio_dev}
     bucket: ${MINIO_BUCKET:smartquote}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   approval:
     # 审批提醒与超时延迟，ISO-8601 时长；测试可设为 PT1M 等分钟级
     remind-delay: ${APPROVAL_REMIND_DELAY:PT24H}
