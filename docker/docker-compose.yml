@@ -6,6 +6,7 @@ services:
     container_name: smartquote-mysql
     # restart: unless-stopped
     restart: "no"
+    mem_limit: 768m
     environment:
       TZ: ${TZ:-Asia/Shanghai}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-smartquote_root_dev}
@@ -32,6 +33,7 @@ services:
     container_name: smartquote-redis
     # restart: unless-stopped
     restart: "no"
+    mem_limit: 192m
     environment:
       TZ: ${TZ:-Asia/Shanghai}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-smartquote_dev}
@@ -67,6 +69,7 @@ services:
     container_name: smartquote-rabbitmq
     # restart: unless-stopped
     restart: "no"
+    mem_limit: 384m
     environment:
       TZ: ${TZ:-Asia/Shanghai}
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-smartquote}
@@ -91,6 +94,7 @@ services:
     container_name: smartquote-minio
     # restart: unless-stopped
     restart: "no"
+    mem_limit: 256m
     # 镜像默认非 root(uid 65532)，命名卷归 root 会写失败；本地开发以 root 运行，生产阶段再降权
     user: "0:0"
     command: server /data --console-address ":9001"
@@ -103,6 +107,12 @@ services:
       - "${MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
       - minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/9000' || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
     networks:
       - smartquote
 
@@ -111,6 +121,7 @@ services:
     container_name: smartquote-qdrant
     # restart: unless-stopped
     restart: "no"
+    mem_limit: 384m
     environment:
       TZ: ${TZ:-Asia/Shanghai}
     ports:
@@ -118,6 +129,123 @@ services:
       - "${QDRANT_GRPC_PORT:-6334}:6334"
     volumes:
       - qdrant-data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+    networks:
+      - smartquote
+
+  backend:
+    build:
+      context: ../backend
+    image: smartquote-backend:local
+    container_name: smartquote-backend
+    restart: unless-stopped
+    mem_limit: 576m
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-smartquote}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+      DB_USERNAME: ${MYSQL_USER:-smartquote}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-smartquote_dev}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-smartquote_dev}
+      MQ_HOST: rabbitmq
+      MQ_PORT: 5672
+      MQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-smartquote}
+      MQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-smartquote_dev}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-smartquote}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-smartquote_minio_dev}
+      MINIO_BUCKET: ${MINIO_BUCKET:-smartquote}
+      JWT_SECRET: ${JWT_SECRET:-smartquote-dev-only-jwt-secret-change-me-2026}
+      JWT_EXPIRE_HOURS: ${JWT_EXPIRE_HOURS:-8}
+      CORS_ALLOWED_ORIGINS: http://localhost:${FRONTEND_PORT:-80},http://127.0.0.1:${FRONTEND_PORT:-80}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      qdrant:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    networks:
+      - smartquote
+
+  ai-service:
+    build:
+      context: ../ai-service
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    image: smartquote-ai:local
+    container_name: smartquote-ai
+    restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      ENV: prod
+      PORT: 8000
+      JWT_SECRET: ${JWT_SECRET:-smartquote-dev-only-jwt-secret-change-me-2026}
+      AI_DB_DSN: mysql+pymysql://${MYSQL_USER:-smartquote}:${MYSQL_PASSWORD:-smartquote_dev}@mysql:3306/${MYSQL_DATABASE:-smartquote}?charset=utf8mb4
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-smartquote_kb}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+      RERANK_BASE_URL: ${RERANK_BASE_URL:-}
+      RERANK_API_KEY: ${RERANK_API_KEY:-}
+      RERANK_MODEL: ${RERANK_MODEL:-bge-reranker-v2-m3}
+      CORS_ORIGINS: http://localhost:${FRONTEND_PORT:-80},http://127.0.0.1:${FRONTEND_PORT:-80}
+    ports:
+      - "${AI_PORT:-8000}:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks:
+      - smartquote
+
+  frontend:
+    build:
+      context: ../frontend
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+    image: smartquote-frontend:local
+    container_name: smartquote-frontend
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
     networks:
       - smartquote
 

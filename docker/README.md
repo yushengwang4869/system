@@ -1,6 +1,6 @@
 # 本地开发环境（Docker）
 
-本目录只负责本地基础设施：MySQL、Redis、RabbitMQ、MinIO、Qdrant。Java、Python、Node 服务在宿主机运行，后续再接入 Compose。
+本目录负责完整运行环境：MySQL、Redis、RabbitMQ、MinIO、Qdrant 五个基础设施，以及后端、AI 服务、前端 Nginx 三个应用容器。应用镜像通过 Dockerfile 构建，生产与本地联调共用同一套 Compose。
 
 ## 1. 环境要求
 
@@ -27,14 +27,17 @@ cp .env.example .env
 # 下载镜像
 docker compose pull
 
-# 启动全部基础设施
-docker compose up -d
+# 启动全部服务（首次会构建后端、AI、前端镜像）
+docker compose up -d --build
+
+# 只启动基础设施（开发时 Java/Python/Node 在宿主机运行）
+docker compose up -d mysql redis rabbitmq qdrant minio
 
 # 查看状态
 docker compose ps
 ```
 
-全部容器为 `Up`（MySQL/Redis/RabbitMQ 为 `healthy`）即启动成功。
+全部容器为 `Up` 且自带健康检查的容器为 `healthy` 即启动成功。
 
 ## 3. 服务与端口
 
@@ -45,8 +48,17 @@ docker compose ps
 | RabbitMQ | `smartquote-rabbitmq` | 5672 / 15672 | 管理台 http://localhost:15672；用户 `smartquote` / `smartquote_dev` |
 | MinIO | `smartquote-minio` | 9000 / 9001 | 控制台 http://localhost:9001；账号见 `.env.example` |
 | Qdrant | `smartquote-qdrant` | 6333 / 6334 | Dashboard http://localhost:6333/dashboard |
+| 后端 | `smartquote-backend` | 8080 → 容器 8080 | Spring Boot，健康检查 `/api/v1/health` |
+| AI 服务 | `smartquote-ai` | 8000 → 容器 8000 | FastAPI，健康检查 `/health` |
+| 前端 | `smartquote-frontend` | 80 → 容器 80 | Nginx 托管 dist，反代 `/api`、`/ai-api` |
 
-端口冲突时，修改 `.env` 中对应的 `*_PORT` 后重新 `docker compose up -d`。
+端口冲突时，修改 `.env` 中对应的 `*_PORT` 或 `BACKEND_PORT` / `AI_PORT` / `FRONTEND_PORT` 后重新 `docker compose up -d`。
+
+```powershell
+# PowerShell 临时覆盖端口示例
+$env:BACKEND_PORT='8081'; $env:AI_PORT='8001'; $env:FRONTEND_PORT='8082'
+docker compose up -d --build
+```
 
 ## 4. 健康检查
 
@@ -118,4 +130,42 @@ MySQL 初始化脚本只在数据卷第一次创建时执行。需要重新初�
 - `docker-compose.yml` 中的密码都有开发默认值，方便直接启动；正式部署必须通过环境变量覆盖。
 - `.env` 含密码，不要提交；根目录 `.gitignore` 已忽略 `docker/.env`。
 - 业务库表结构与种子数据由 `mysql/init/` 下三个脚本管理：`01-init.sql`（30 张表）、`02-seed.sql`（角色/权限/账号/字典）、`03-demo-data.sql`（演示数据），容器首次初始化时按文件名顺序自动执行。初始账号见根目录 README。
-- 生产部署的 Nginx、应用镜像与 2C4G 资源限制在后续部署阶段加入。
+- 应用镜像：后端 `backend/Dockerfile`（Maven 构建 + JRE 运行）、AI `ai-service/Dockerfile`、前端 `frontend/Dockerfile`（Vite 构建 + Nginx）。Nginx 配置见 `frontend/nginx.conf`，SSE 已关闭缓冲。
+- 国内构建默认使用 PyPI 清华源、npm 华为/淘宝镜像、Maven 阿里云镜像；海外环境可删除 `backend/maven-settings.xml` 或通过 `.env` 覆盖 `PIP_INDEX_URL` / `NPM_REGISTRY`。
+
+## 9. 2C4G 资源限制
+
+Compose 已为 8 个容器设置内存上限，总和不高于 3.3G，预留系统开销：
+
+| 容器 | 上限 | 容器 | 上限 |
+| --- | --- | --- | --- |
+| MySQL | 640m | 后端 | 576m |
+| Redis | 192m | AI 服务 | 768m |
+| RabbitMQ | 384m | 前端 Nginx | 64m |
+| MinIO | 256m | Qdrant | 384m |
+
+Java 使用 `-XX:MaxRAMPercentage=70` 自适应容器内存。`docker stats` 可查看实时占用。
+
+## 10. 备份与恢复演练
+
+```bash
+# 备份（在 docker 目录执行；使用容器内环境变量，避免明文密码落盘）
+docker compose exec -T mysql sh -c 'mysqldump -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" --single-transaction --routines --triggers --no-tablespaces --set-gtid-purged=OFF "$MYSQL_DATABASE"' > backup.sql
+
+# 恢复到临时库并核对（示例）
+docker compose exec mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "CREATE DATABASE smartquote_restore_t72;"'
+docker exec -i smartquote-mysql mysql -uroot -p"$MYSQL_ROOT_PASSWORD" smartquote_restore_t72 < backup.sql
+```
+
+恢复后核对表数量（30）与核心表行数一致，再删除临时库。生产建议每日全量备份并保留 7 天。
+
+## 11. 压测与长稳
+
+核心读接口压测（商品、分类、客户、报价、订单）建议 50 并发、持续 1 分钟：
+
+```bash
+# 示例（需先准备有效 JWT）
+ab -n 20000 -c 50 -H "Authorization: Bearer <token>" http://127.0.0.1/api/v1/products?page=1\&size=10
+```
+
+验收基线：错误率 <1%，P95 <300ms；容器无重启、无 OOM。24 小时长稳需在生产服务器持续观察 `docker stats` 与容器重启次数。

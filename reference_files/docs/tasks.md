@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.39 |
+| 文档版本 | v1.40 |
 | 更新日期 | 2026-12-07 |
 | 状态集合 | 待开始 / 进行中 / 已完成 / 待修复 |
 | 关联文档 | `spec.md`、`tech.md`、`schema.md`、`agent.md` |
@@ -39,6 +39,7 @@
 
 | ID | 任务 | 模块 | 完成内容 | 验收结果 |
 | --- | --- | --- | --- | --- |
+| T72 | 部署与压测 | 部署 | 新增后端/AI/前端三套生产 Dockerfile 与 .dockerignore、`frontend/nginx.conf`（SPA 回退、`/api` 与 `/ai-api` 反代、SSE 关闭缓冲）、`backend/maven-settings.xml`；Compose 扩展为 8 个服务并加入健康检查、`depends_on` 与 2C4G 内存上限（MySQL 768m、Redis 192m、RabbitMQ 384m、MinIO 256m、Qdrant 384m、后端 576m、AI 768m、前端 64m，合计 3392m）；`.env.example` 增加应用端口、JWT 与构建镜像源；docker/README 补充部署、资源、备份与压测说明 | `docker compose config` 通过；8 容器全部 `healthy`，8082 前端、`/api/v1/health`、8001 `/health` 均 200；Nginx SSE 实测 200（stage×5、delta×28、plan×1、done×1）；50 并发 45s 共 62,694 请求、0 错误、1392.8 RPS、P95 57.3ms；5 分钟 20 并发 465,238 请求、0 错误、P95 19ms，8 容器重启次数均为 0，内存峰值 MySQL 504/768M、后端 328/576M、AI 183/768M，无 OOM；MySQL 备份恢复演练成功，临时库 30 张表及 product/sys_user/quotation/biz_order 行数与源库一致；24h 长稳需上线后持续观察 `docker stats` 与重启次数 |
 | T71 | 单元测试与覆盖率 | 测试 | 后端接入 JaCoCo 0.8.12（prepare-agent + report），AI 增加 pytest-cov 6.0.0，前端增加 `@vitest/coverage-v8` 2.1.8 并在 `vite.config.ts` 限定统计 `src/utils/**`；补充日期、设备、下载文件名、本地存储、表单校验共 6 个工具用例；覆盖率产物不入库 | `mvn -B -ntp test` 224/224、行覆盖整体 78.2%、核心（service/security/result/exception）79.0% ≥60%；`pytest` 29/29、总行覆盖 55% ≥50%；`npm run test:unit` 27/27、utils 行覆盖 75.89% ≥50%；`npm run lint`、`npm run build` 通过 |
 | T70 | 全链路联调 | 联调 | 使用真实 MySQL/Redis/RabbitMQ/MinIO/Qdrant 与运行中的后端、AI、前端走通全链路：管理员创建商品（含阶梯价 900）；SALES 建客户与折扣 0.75 报价（未税 6750、含税 7627.50）；提交后生成 MANAGER→ADMIN 两级审批链并逐级通过，报价 APPROVED/锁定并通知申请人；导出报价 xlsx；创建分享链接，免登录查看与导出；转订单后按 PENDING→CONFIRMED→SHIPPED→COMPLETED 流转，终态非法流转返回 40902；导出订单；大屏 4 个接口与个人看板正常；AI 知识库、SSE 对话（stage/delta/plan/done，2 条方案合计 216500）、点赞反馈与会话列表正常 | 后端 API 全链路 ALL PASS；前端 headless Chrome 实测：商品管理列表、报价详情（Q202612070002 已转单 ¥7627.50）、订单列表（O20261207000001）、大屏 3 个 ECharts、智能选型 8 张商品卡、用户/权限 3 个标签页、免登录分享页均正常，无异常响应；测试用户/商品/客户/报价/订单/审批/AI 会话已清理并刷新大屏缓存；未发现阻断缺陷 |
 | T62 | 商品管理与用户权限页面 | 前端 | 新增 `api/file.ts`、`api/system.ts`，补齐商品新增/编辑/删除/上下架/价格历史/导入/模板下载与分类 CRUD、用户/角色/日志接口；商品页含分类树（新增一级/子类、编辑、删除）、关键词/状态/价格筛选、分页、商品表单（参数、阶梯价、图片上传、成本价仅 ADMIN）、价格历史抽屉、Excel 导入（模板下载、错误行号/字段/原因展示）；用户页含用户增改与重置密码、角色权限查看、操作日志筛选；写操作按 `product:*` / `system:*` 权限禁用 | `npm run lint` 通过；`npm run test:unit` 21/21 通过（新增阶梯价校验 5 个用例）；`npm run build`（含 vue-tsc）通过；headless Chrome admin 实测：新增/改名/删除分类，新增含阶梯价商品、改价后价格历史显示 ¥100→¥110、下架、软删除均生效，用户/角色/日志三标签分别加载 7/7/17 行，测试数据已清理 |
